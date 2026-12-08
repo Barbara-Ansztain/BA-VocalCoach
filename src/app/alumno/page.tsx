@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import Link from "next/link";
 import { requireAlumno } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { avisoATiempo, haceHoras, fechaHora, formatoPesos, NOMBRE_PLAN, recargoCuota } from "@/lib/reglas";
+import { avisoATiempo, haceHoras, fechaHora, formatoPesos, NOMBRE_PLAN, recargoCuota, textoDuracion } from "@/lib/reglas";
 import { cancelar, pasarAVirtual } from "@/app/actions/alumno";
 import { getConfig } from "@/lib/config";
 
@@ -32,7 +32,7 @@ export default async function InicioAlumno({ searchParams }: PageProps<"/alumno"
         <section data-tour="proxima" className="flex flex-col gap-3 rounded-3xl bg-ciruela p-6 text-crema">
           <p className="text-xs uppercase tracking-[1.5px] text-menta">Próxima clase</p>
           <p className="titulo text-3xl first-letter:uppercase">{fechaHora(proxima.starts_at)}</p>
-          <p className="text-sm">{proxima.modality === "online" ? "Online" : "Presencial · Palermo"} · 1 hora{proxima.origen === "reprogramada" ? " · Reprogramada" : ""}</p>
+          <p className="text-sm">{proxima.modality === "online" ? "Online" : "Presencial · Palermo"} · {textoDuracion(proxima.duration_min)}{proxima.origen === "reprogramada" ? " · Reprogramada" : ""}</p>
           <div className="mt-1 flex flex-wrap gap-2.5">
             {proxima.zoom_join_url && <a href={proxima.zoom_join_url} target="_blank" rel="noreferrer" className="btn flex-1 bg-menta text-ciruela">Entrar a Zoom</a>}
             {avisoATiempo(proxima.starts_at, cfg) && (

@@ -5,6 +5,7 @@ import { conceptoPago, fechaHora, formatoPesos, recargoCuota } from "@/lib/regla
 import { FormAccion } from "@/components/FormAccion";
 import { pagarConMercadoPago, subirComprobante } from "@/app/actions/alumno";
 import { getConfig } from "@/lib/config";
+import { mercadoPagoActivo } from "@/lib/mercadopago";
 
 const ESTADO: Record<string, [string, string]> = {
   pendiente: ["Pendiente", "bg-lila-suave"], en_revision: ["En revisión", "bg-arena"], pagado: ["Pagado", "bg-menta"], anulado: ["Anulado", "bg-arena"],
@@ -39,10 +40,12 @@ export default async function PagosAlumno({ searchParams }: PageProps<"/alumno/p
               <p className="text-2xl font-bold">{formatoPesos(p.amount + recargo)}</p>
             </div>
             {recargo > 0 && <p className="text-sm">Incluye {formatoPesos(recargo)} de recargo por pago después del día {cfg.diaVencimiento}.</p>}
-            <form action={pagarConMercadoPago}>
-              <input type="hidden" name="id" value={p.id} />
-              <button className="btn-primario w-full">Pagar con Mercado Pago</button>
-            </form>
+            {mercadoPagoActivo() && (
+              <form action={pagarConMercadoPago}>
+                <input type="hidden" name="id" value={p.id} />
+                <button className="btn-primario w-full">Pagar con Mercado Pago</button>
+              </form>
+            )}
             <FormAccion action={subirComprobante} className="flex flex-wrap items-end gap-3">
               <input type="hidden" name="id" value={p.id} />
               <label className="etiqueta flex-1">¿Pagaste por transferencia? Subí el comprobante

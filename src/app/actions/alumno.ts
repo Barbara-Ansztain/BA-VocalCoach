@@ -15,15 +15,17 @@ const CUPO_MENSUAL = { mensual_2: 2, mensual_4: 4 } as const;
 
 export type Resultado = { error?: string; ok?: string };
 
-async function crearClase(alumno: Awaited<ReturnType<typeof requireAlumno>>, inicio: string, reprogramadaDe?: string) {
+async function crearClase(alumno: Awaited<ReturnType<typeof requireAlumno>>, inicio: string, reprogramadaDe?: string, duracion?: number) {
   const db = createAdminClient();
+  // Duración: la de la clase que se reprograma, o la de su horario fijo (ej. 1 h 30), o 1 hora
+  const minutos = duracion ?? (await db.from("student_slots").select("duration_min").eq("student_id", alumno.id).order("duration_min", { ascending: false }).limit(1).maybeSingle()).data?.duration_min ?? DURACION_CLASE_MIN;
   let zoom: { id: string; joinUrl: string } | null = null;
   if (alumno.modality === "online") {
-    zoom = await crearReunionZoom({ tema: `Clase de canto · ${alumno.full_name}`, inicio: new Date(inicio), duracionMin: DURACION_CLASE_MIN })
+    zoom = await crearReunionZoom({ tema: `Clase de canto · ${alumno.full_name}`, inicio: new Date(inicio), duracionMin: minutos })
       .catch((e) => { console.error(e); return null; });
   }
   const { data: clase, error } = await db.from("lessons").insert({
-    student_id: alumno.id, starts_at: inicio, modality: alumno.modality, duration_min: DURACION_CLASE_MIN,
+    student_id: alumno.id, starts_at: inicio, modality: alumno.modality, duration_min: minutos,
     zoom_join_url: zoom?.joinUrl ?? null, zoom_meeting_id: zoom?.id ?? null, rescheduled_from: reprogramadaDe ?? null,
   }).select().single();
   if (error) {
@@ -105,7 +107,7 @@ export async function reprogramar(_: Resultado, form: FormData): Promise<Resulta
 
   const db = createAdminClient();
   await db.from("lessons").update({ status: "reprogramada", cancelled_at: new Date().toISOString() }).eq("id", clase.id);
-  const r = await crearClase(alumno, inicio, clase.id);
+  const r = await crearClase(alumno, inicio, clase.id, clase.duration_min);
   if ("error" in r) {
     await db.from("lessons").update({ status: "reservada", cancelled_at: null }).eq("id", clase.id);
     return { error: r.error };

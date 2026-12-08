@@ -27,3 +27,6 @@ export async function crearPreferencia(p: { pagoId: string; titulo: string; mont
 export async function obtenerPagoMP(id: string) {
   return new Payment(cliente()).get({ id });
 }
+
+/** Si Mercado Pago está conectado (hay credenciales). Mientras no, no se ofrece el botón. */
+export const mercadoPagoActivo = () => !!process.env.MP_ACCESS_TOKEN;

@@ -19,7 +19,7 @@ async function token() {
 export async function crearReunionZoom(opts: { tema: string; inicio: Date; duracionMin: number }) {
   const t = await token();
   if (!t) return null;
-  const res = await fetch("https://api.zoom.us/v2/users/me/meetings", {
+  const res = await fetch(`https://api.zoom.us/v2/users/${encodeURIComponent(process.env.ZOOM_USER_EMAIL || "me")}/meetings`, {
     method: "POST",
     headers: { Authorization: `Bearer ${t}`, "Content-Type": "application/json" },
     body: JSON.stringify({

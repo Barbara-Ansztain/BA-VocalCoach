@@ -18,7 +18,7 @@ export default async function Reservar({ searchParams }: PageProps<"/alumno/rese
   return (
     <>
       <h1 className="font-serif font-normal text-3xl leading-tight sm:text-4xl lg:text-5xl">{reprogramarId ? "Elegí el nuevo horario" : "Reservar clase"}</h1>
-      <p className="text-sm">Clases de 1 hora. Al confirmar te llega un mail; si es online, con el link de Zoom.</p>
+      <p className="text-sm">Al confirmar te llega un mail; si es online, con el link de Zoom.</p>
       {libres.length === 0 && <p className="tarjeta">No hay horarios libres en las próximas semanas. Escribile a Barbi.</p>}
       {[...porDia].map(([d, horas]) => (
         <section key={d} className="tarjeta flex flex-col gap-3">

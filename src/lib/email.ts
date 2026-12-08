@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import { fechaHora } from "./reglas";
+import { DOMINIO_USUARIOS } from "./usuario";
 
 // Los mails salen por Gmail (o cualquier SMTP) con una "contraseña de aplicación".
 // SMTP_USER = la cuenta (ej. bavocalcoach@gmail.com), SMTP_PASS = la contraseña de aplicación de 16 letras.
@@ -24,7 +25,8 @@ function plantilla(titulo: string, cuerpo: string) {
 }
 
 async function enviar(to: string | null | undefined, subject: string, html: string) {
-  if (!to) return;
+  if (!to || to.endsWith("@" + DOMINIO_USUARIOS)) return; // cuentas con usuario, sin mail real
+
   if (!transporte) {
     console.warn("[email] Falta SMTP_USER / SMTP_PASS; no se envió:", subject, "→", to);
     return;

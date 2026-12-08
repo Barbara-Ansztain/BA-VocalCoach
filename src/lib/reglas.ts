@@ -94,6 +94,14 @@ export function sumarMinutos(hhmm: string, min: number) {
   return `${String(Math.floor(t / 60) % 24).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
 }
 
+/** "1 hora", "1 h 30", "45 min" */
+export function textoDuracion(min: number) {
+  if (min === 60) return "1 hora";
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60), m = min % 60;
+  return m ? `${h} h ${m}` : `${h} horas`;
+}
+
 /** Minutos entre "desde" y "hasta" (si no hay "hasta", 60). */
 export function duracionEntre(desde: string, hasta: string) {
   if (!hasta) return 60;
