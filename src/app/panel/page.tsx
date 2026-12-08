@@ -7,6 +7,7 @@ import { Recordatorios } from "@/components/Recordatorios";
 import { getConfig } from "@/lib/config";
 import { getPerfil } from "@/lib/auth";
 import { sumarDias } from "@/lib/agenda";
+import { eventosGoogle } from "@/lib/google-calendar";
 import { BotonWhatsApp } from "@/components/BotonWhatsApp";
 import { datosClase, getMensajesWpp } from "@/lib/whatsapp-datos";
 
@@ -28,6 +29,7 @@ export default async function Hoy() {
     supabase.from("lessons").select("id, starts_at, modality, zoom_join_url, profiles(full_name, phone, acepta_whatsapp)").eq("status", "reservada")
       .gte("starts_at", `${manana}T00:00:00${OFFSET}`).lte("starts_at", `${manana}T23:59:59${OFFSET}`).order("starts_at"),
   ]);
+  const google = perfil?.profe_id ? await eventosGoogle(perfil.profe_id, hoy, hoy) : [];
   type ClaseManana = { id: string; starts_at: string; modality: string; zoom_join_url: string | null; profiles: { full_name: string; phone: string | null; acepta_whatsapp: boolean } | null };
   const recordarManana = ((deManana ?? []) as unknown as ClaseManana[]).filter((c) => c.profiles?.acepta_whatsapp !== false);
   const ingresos = (cobrados ?? []).reduce((t, p) => t + p.amount + p.surcharge, 0);
@@ -77,6 +79,17 @@ export default async function Hoy() {
             )}
             </div>
           ))}
+          {google.length > 0 && (
+            <div className="flex flex-col gap-1.5 border-t border-arena pt-3">
+              <p className="text-sm font-bold">También hoy, en tu Google Calendar</p>
+              {google.map((e) => (
+                <p key={e.id} className="flex gap-3 text-sm">
+                  <span className="w-14 shrink-0 font-bold">{e.todoElDia ? "Todo el día" : hora(new Date(e.inicio))}</span>
+                  <span className="min-w-0 truncate">{e.titulo}{e.todoElDia ? "" : ` · hasta las ${hora(new Date(e.fin))}`}</span>
+                </p>
+              ))}
+            </div>
+          )}
           <p className="text-[13px]">Tocá una clase para marcar asistencia, moverla o cancelarla.</p>
         </section>
         {recordarManana.length > 0 && (

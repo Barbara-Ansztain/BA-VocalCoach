@@ -399,6 +399,18 @@ export const AYUDA: Ayuda[] = [
     ir: { href: "/panel/configuracion", texto: "Ir a Configuración" },
   },
   {
+    id: "google-en-la-app", tema: "Configuración", pregunta: "¿Cómo hago para que la app vea lo que tengo en mi Google Calendar?",
+    palabras: "google calendar mis eventos turnos medico gimnasio ocupado conectar sincronizar no me ofrezca horarios pisar superponer agenda personal ical",
+    pasos: [
+      "Entrá a «Configuración» → «Google Calendar» → «Conectar mi Google Calendar». Ahí tenés el link a la configuración de Google.",
+      "En Google, a la izquierda, tocá tu nombre (en «Configuración de mis calendarios»), bajá hasta «Integrar el calendario» y copiá la «Dirección secreta en formato iCal».",
+      "Pegala en la app y tocá «Conectar». Te dice cuántos eventos encontró.",
+      "Desde ahí tus eventos aparecen rayados en la Agenda y en Hoy (solo los ves vos), y los alumnos no pueden reservar horarios que se pisen. Los eventos de todo el día y los marcados como «Disponible» no bloquean.",
+      "Si cambiás algo en Google, en la app se ve en unos minutos.",
+    ],
+    ir: { href: "/panel/configuracion", texto: "Ir a Configuración" },
+  },
+  {
     id: "google-calendar", tema: "Configuración", pregunta: "¿Cómo veo mis clases en Google Calendar?",
     palabras: "google calendar calendario agenda del celular sincronizar ver clases en mi calendario gmail",
     pasos: [

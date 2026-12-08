@@ -14,6 +14,8 @@ import { asegurarReunion, sincronizarZoom } from "@/lib/zoom-bot";
 import { leerDatos } from "@/lib/datos-alumno";
 import { mailClaseAgendada, probarMail } from "@/lib/email";
 import { sumarDias } from "@/lib/agenda";
+import { eventosGoogle, normalizarLinkIcs, pisaGoogle, probarCalendario } from "@/lib/google-calendar";
+import { profeActual } from "@/lib/profe";
 
 type Resultado = { error?: string; ok?: string };
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -73,7 +75,9 @@ export async function crearClase(_: Resultado, form: FormData): Promise<Resultad
   if (alumno.email) await mailClaseAgendada({ to: alumno.email, nombre: alumno.full_name.split(" ")[0], inicio, modalidad: alumno.modality, zoomUrl: zoom?.joinUrl }).catch(console.error);
   revalidatePath("/panel", "layout");
   if (errorZoom) return { error: `La clase se creó, pero Zoom no armó la reunión (${errorZoom.slice(0, 160)}). Entrá a la clase y tocá «Crear link de Zoom».` };
-  return { ok: alumno.email ? `Clase creada para ${alumno.full_name}. Le llegó un mail.` : `Clase creada para ${alumno.full_name}.` };
+  const choque = pisaGoogle(await eventosGoogle(await profeActual(), fecha, fecha), Date.parse(inicio), Date.parse(inicio) + duracion * 60_000);
+  const ojo = choque ? ` Ojo: se pisa con «${choque.titulo}» de tu Google Calendar.` : "";
+  return { ok: (alumno.email ? `Clase creada para ${alumno.full_name}. Le llegó un mail.` : `Clase creada para ${alumno.full_name}.`) + ojo };
 }
 
 export async function agregarAlumno(_: Resultado, form: FormData): Promise<Resultado> {
@@ -676,4 +680,24 @@ export async function guardarDatosAlumno(_: Resultado, form: FormData): Promise<
     .update({ datos: leerDatos(form), datos_actualizados_at: new Date().toISOString() }).eq("id", s(form, "id"));
   revalidatePath("/panel/alumnos", "layout");
   return error ? { error: "No se pudo guardar." } : { ok: "Datos guardados." };
+}
+
+/** Conecta un Google Calendar (su «dirección secreta en formato iCal») para que la app lo lea. */
+export async function agregarCalendarioGoogle(_: Resultado, form: FormData): Promise<Resultado> {
+  await requireAdmin();
+  const url = normalizarLinkIcs(s(form, "url"));
+  if (!url) return { error: "Pegá el link completo: empieza con https://calendar.google.com/…" };
+  if (/calendar\.google\.com\/calendar\/embed|calendar\.google\.com\/calendar\/u\//.test(url))
+    return { error: "Ese es el link para ver el calendario, no el secreto. Copiá la «Dirección secreta en formato iCal» (termina en .ics)." };
+  const prueba = await probarCalendario(url);
+  if (!prueba.ok) return { error: "No pude leer ese calendario. Fijate que sea la «Dirección secreta en formato iCal» y que esté copiada entera." };
+  const { error } = await (await dbProfe()).from("calendarios_externos").insert({ url, nombre: s(form, "nombre") || "Google Calendar" });
+  revalidatePath("/panel", "layout");
+  return error ? { error: "No se pudo guardar." } : { ok: `¡Conectado! Encontré ${prueba.cantidad} ${prueba.cantidad === 1 ? "evento" : "eventos"} en las próximas 2 semanas.` };
+}
+
+export async function quitarCalendarioGoogle(form: FormData) {
+  await requireAdmin();
+  await (await dbProfe()).from("calendarios_externos").delete().eq("id", s(form, "id"));
+  revalidatePath("/panel", "layout");
 }

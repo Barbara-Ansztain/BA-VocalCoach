@@ -3,6 +3,8 @@ import { CampoHora } from "@/components/CampoHora";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { diaSemana, sumarDias, type Disponibilidad } from "@/lib/agenda";
+import { eventosGoogle, pisaGoogle, type EventoGoogle } from "@/lib/google-calendar";
+import { profeActual } from "@/lib/profe";
 import { hora, hoyAR, msAhora, OFFSET, sumarMinutos } from "@/lib/reglas";
 import { FormAccion } from "@/components/FormAccion";
 import { bloquearHorario, crearClase, desbloquear, generarClasesBoton } from "@/app/actions/admin";
@@ -44,7 +46,7 @@ export default async function Agenda({ searchParams }: PageProps<"/panel/agenda"
     : [fecha, sumarDias(fecha, 13)];
 
   const supabase = await createClient();
-  const [{ data: clasesData }, { data: dispData }, { data: feriados }, { data: bloqueos }, { data: alumnos }, { data: ausencias }, { data: extras }] = await Promise.all([
+  const [{ data: clasesData }, { data: dispData }, { data: feriados }, { data: bloqueos }, { data: alumnos }, { data: ausencias }, { data: extras }, google] = await Promise.all([
     supabase.from("lessons").select("id, student_id, starts_at, duration_min, modality, status, zoom_join_url, origen, nota, profiles(full_name, plan)")
       .in("status", ["reservada", "asistio", "perdida"]).gte("starts_at", `${desde}T00:00:00${OFFSET}`).lte("starts_at", `${hasta}T23:59:59${OFFSET}`).order("starts_at"),
     supabase.from("availability").select("*").eq("active", true),
@@ -53,6 +55,7 @@ export default async function Agenda({ searchParams }: PageProps<"/panel/agenda"
     supabase.from("profiles").select("id, full_name").eq("role", "alumno").eq("active", true).order("full_name"),
     supabase.from("ausencias").select("*").gte("hasta", desde).lte("desde", hasta),
     supabase.from("horarios_extra").select("fecha, start_time").gte("fecha", desde).lte("fecha", hasta),
+    profeActual().then((p) => eventosGoogle(p, desde, hasta)),
   ]);
   const clases = (clasesData ?? []) as unknown as Clase[];
   const disp = (dispData ?? []) as Disponibilidad[];
@@ -65,6 +68,9 @@ export default async function Agenda({ searchParams }: PageProps<"/panel/agenda"
     const t = Date.parse(`${f}T${h}:00${OFFSET}`);
     return (bloqueos ?? []).some((b) => Date.parse(b.starts_at) <= t && t < Date.parse(b.ends_at));
   };
+  // Eventos del Google Calendar de la profe: los de hora van en la grilla, los de todo el día arriba
+  const googleDel = (f: string) => google.filter((e) => !e.todoElDia && fechaDe(new Date(e.inicio).toISOString()) === f);
+  const googleTodoElDia = (f: string) => google.filter((e) => e.todoElDia && e.fecha <= f && f <= e.hasta);
   const extrasDel = (f: string) => (extras ?? []).filter((x) => x.fecha === f).map((x) => x.start_time.slice(0, 5));
   const libresDel = (f: string) => feriado.has(f) ? [] : [...new Set([...disp
     .filter((d) => d.weekday === diaSemana(f))
@@ -72,19 +78,20 @@ export default async function Agenda({ searchParams }: PageProps<"/panel/agenda"
     .filter((h) => {
       const t = Date.parse(`${f}T${h}:00${OFFSET}`);
       const pisa = clasesDel(f).some((c) => Date.parse(c.starts_at) <= t && t < Date.parse(c.starts_at) + c.duration_min * 60_000);
-      return t > ahora && !bloqueado(f, h) && !pisa;
+      return t > ahora && !bloqueado(f, h) && !pisa && !pisaGoogle(google, t, t + 3_600_000);
     })
     .sort();
 
   // Rango horario de la grilla: desde la primera hasta la última clase u horario ofrecido
-  const horasUsadas = [...disp.map((d) => minutos(d.start_time)), ...(extras ?? []).map((x) => minutos(x.start_time)), ...clases.map((c) => minutos(hora(c.starts_at)))];
+  const horasGoogle = google.filter((e) => !e.todoElDia).map((e) => minutos(hora(new Date(e.inicio).toISOString()))).filter((x) => x >= 7 * 60 && x <= 22 * 60);
+  const horasUsadas = [...disp.map((d) => minutos(d.start_time)), ...(extras ?? []).map((x) => minutos(x.start_time)), ...clases.map((c) => minutos(hora(c.starts_at))), ...horasGoogle];
   const hIni = Math.floor((Math.min(...horasUsadas, 9 * 60)) / 60);
   const hFin = Math.ceil((Math.max(...horasUsadas, 19 * 60) + 60) / 60);
   const horasGrilla = Array.from({ length: hFin - hIni }, (_, i) => hIni + i);
 
   // Días que se muestran en la semana: lunes a viernes, y sábado/domingo solo si hay algo
   const diasSemana = Array.from({ length: 7 }, (_, i) => sumarDias(lunes, i))
-    .filter((f, i) => i < 5 || disp.some((d) => d.weekday === diaSemana(f)) || extrasDel(f).length > 0 || clasesDel(f).length > 0);
+    .filter((f, i) => i < 5 || disp.some((d) => d.weekday === diaSemana(f)) || extrasDel(f).length > 0 || clasesDel(f).length > 0 || googleDel(f).length > 0);
 
   const href = (v: Vista, f: string) => `/panel/agenda?vista=${v}&fecha=${f}`;
   const paso = vista === "dia" ? 1 : vista === "semana" ? 7 : vista === "lista" ? 14 : 0;
@@ -109,6 +116,17 @@ export default async function Agenda({ searchParams }: PageProps<"/panel/agenda"
     );
   }
 
+  const horaG = (ms: number) => hora(new Date(ms).toISOString());
+  function eventoGoogle(e: EventoGoogle, compacto = false) {
+    return (
+      <div title={`${e.titulo} · ${horaG(e.inicio)}–${horaG(e.fin)} · de tu Google Calendar`}
+        className={`h-full overflow-hidden rounded-lg border-l-4 border-ciruela/40 bg-white px-2 py-1 text-ciruela/80 ${e.bloquea ? "bg-[repeating-linear-gradient(135deg,#fff_0_6px,#F5EFE6_6px_12px)]" : "opacity-70"}`}>
+        <p className="truncate text-[12px] font-bold leading-tight">{e.titulo}</p>
+        {!compacto && <p className="truncate text-[11px] leading-tight">{horaG(e.inicio)}–{horaG(e.fin)} · Google</p>}
+      </div>
+    );
+  }
+
   function grilla(dias: string[]) {
     return (
       <div className="flex">
@@ -130,6 +148,19 @@ export default async function Agenda({ searchParams }: PageProps<"/panel/agenda"
               <div className="relative" style={{ height: horasGrilla.length * ALTO_HORA }}>
                 {horasGrilla.map((h, i) => <div key={h} className="absolute inset-x-0 border-t border-arena" style={{ top: i * ALTO_HORA }} />)}
                 {feriado.has(f) && <div className="absolute inset-0 flex items-start justify-center bg-arena/60 pt-3 text-xs">{feriado.get(f)}</div>}
+                {googleTodoElDia(f).map((e, i) => (
+                  <p key={e.id} title="De tu Google Calendar (todo el día)" className="absolute inset-x-1 truncate rounded bg-arena px-1.5 text-[11px] text-ciruela" style={{ top: 2 + i * 18 }}>{e.titulo}</p>
+                ))}
+                {googleDel(f).map((e) => {
+                  const ini = Math.max(minutos(horaG(e.inicio)), hIni * 60);
+                  const largo = Math.max(Math.min((e.fin - e.inicio) / 60_000, hFin * 60 - ini), 20);
+                  const conClase = clasesDel(f).some((c) => Date.parse(c.starts_at) < e.fin && e.inicio < Date.parse(c.starts_at) + c.duration_min * 60_000);
+                  return (
+                    <div key={e.id} className={`absolute ${conClase ? "left-1/2 right-1" : "inset-x-1"}`} style={{ top: ((ini - hIni * 60) / 60) * ALTO_HORA + 2, height: (largo / 60) * ALTO_HORA - 4 }}>
+                      {eventoGoogle(e, dias.length > 5 || largo < 45)}
+                    </div>
+                  );
+                })}
                 {libresDel(f).map((h) => (
                   <Link key={h} href={`/panel/agenda?vista=${vista}&fecha=${f}&hora=${h}#nueva`} title="Agendar una clase en este horario"
                     className="absolute inset-x-1 rounded-lg border border-dashed border-lila/70 px-2 py-1 text-[11px] text-ciruela/70 hover:bg-lila-suave"
@@ -151,7 +182,7 @@ export default async function Agenda({ searchParams }: PageProps<"/panel/agenda"
   }
 
   function lista(dias: string[]) {
-    const conAlgo = dias.filter((f) => clasesDel(f).length || libresDel(f).length || feriado.has(f));
+    const conAlgo = dias.filter((f) => clasesDel(f).length || libresDel(f).length || feriado.has(f) || googleDel(f).length || googleTodoElDia(f).length);
     if (!conAlgo.length) return <p className="py-6 text-center">No hay clases en estos días.</p>;
     return (
       <div className="flex flex-col divide-y divide-arena">
@@ -163,12 +194,14 @@ export default async function Agenda({ searchParams }: PageProps<"/panel/agenda"
             </Link>
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               {feriado.has(f) && <p className="text-sm">{feriado.get(f)} · sin clase</p>}
-              {[...clasesDel(f).map((c) => ({ h: hora(c.starts_at), c })), ...libresDel(f).map((h) => ({ h, c: null as Clase | null }))]
+              {googleTodoElDia(f).map((e) => <p key={e.id} className="text-sm text-ciruela/80">{e.titulo} · todo el día (Google)</p>)}
+              {[...clasesDel(f).map((c) => ({ h: hora(c.starts_at), c, g: null as EventoGoogle | null })), ...libresDel(f).map((h) => ({ h, c: null as Clase | null, g: null as EventoGoogle | null })), ...googleDel(f).map((g) => ({ h: horaG(g.inicio), c: null as Clase | null, g }))]
                 .sort((x, y) => x.h.localeCompare(y.h))
-                .map(({ h, c }) => (
-                  <div key={h + (c?.id ?? "libre")} className="flex items-center gap-3">
+                .map(({ h, c, g }) => (
+                  <div key={h + (c?.id ?? g?.id ?? "libre")} className="flex items-center gap-3">
                     <span className="w-12 shrink-0 text-sm font-bold">{h}</span>
                     {c ? <div className="min-w-0 flex-1">{evento(c, false, false)}</div>
+                      : g ? <div className="min-w-0 flex-1">{eventoGoogle(g)}</div>
                       : <Link href={`/panel/agenda?vista=dia&fecha=${f}&hora=${h}#nueva`} className="flex-1 rounded-lg border border-dashed border-lila/70 px-2 py-1.5 text-[13px] text-ciruela/70 hover:bg-lila-suave">Libre · agendar</Link>}
                   </div>
                 ))}
@@ -184,10 +217,19 @@ export default async function Agenda({ searchParams }: PageProps<"/panel/agenda"
     return (
       <div className="flex flex-col gap-3">
         {feriado.has(fecha) && <p className="rounded-xl bg-arena p-3 text-sm">{feriado.get(fecha)} · sin clase</p>}
-        {!delDia.length && !libresDel(fecha).length && !feriado.has(fecha) && <p className="py-6 text-center">No hay clases este día.</p>}
-        {[...delDia.map((c) => ({ h: hora(c.starts_at), c })), ...libresDel(fecha).map((h) => ({ h, c: null as Clase | null }))]
+        {googleTodoElDia(fecha).map((e) => <p key={e.id} className="rounded-xl bg-arena p-3 text-sm">{e.titulo} · todo el día (de tu Google Calendar)</p>)}
+        {!delDia.length && !libresDel(fecha).length && !feriado.has(fecha) && !googleDel(fecha).length && <p className="py-6 text-center">No hay clases este día.</p>}
+        {[...delDia.map((c) => ({ h: hora(c.starts_at), c, g: null as EventoGoogle | null })), ...libresDel(fecha).map((h) => ({ h, c: null as Clase | null, g: null as EventoGoogle | null })), ...googleDel(fecha).map((g) => ({ h: horaG(g.inicio), c: null as Clase | null, g }))]
           .sort((x, y) => x.h.localeCompare(y.h))
-          .map(({ h, c }) => c ? (
+          .map(({ h, c, g }) => g ? (
+            <div key={g.id} className="flex items-center gap-3 rounded-2xl border border-arena bg-white p-3 text-ciruela/80 sm:p-4">
+              <span className="w-14 text-lg font-bold">{h}</span>
+              <div className="min-w-0 flex-1">
+                <p className="font-bold">{g.titulo}</p>
+                <p className="text-sm">Hasta las {horaG(g.fin)} · de tu Google Calendar{g.bloquea ? "" : " · figura como disponible"}</p>
+              </div>
+            </div>
+          ) : c ? (
             <Link key={c.id} href={`/panel/clases/${c.id}`} className="flex items-center gap-3 rounded-2xl bg-crema p-3 text-ciruela hover:bg-menta sm:p-4">
               <span className="w-14 text-lg font-bold">{h}</span>
               <div className="min-w-0 flex-1">
@@ -216,6 +258,7 @@ export default async function Agenda({ searchParams }: PageProps<"/panel/agenda"
         <div className="grid grid-cols-7">
           {celdas.slice(0, semanas * 7).map((f) => {
             const cs = clasesDel(f);
+            const gs = [...googleTodoElDia(f), ...googleDel(f)];
             const fuera = num(f).m !== m;
             return (
               <Link key={f} href={href("dia", f)} className={`flex min-h-16 min-w-0 flex-col gap-1 border-b border-l border-arena p-1 text-ciruela hover:bg-crema sm:min-h-28 sm:p-1.5 ${fuera ? "opacity-40" : ""}`}>
@@ -228,6 +271,8 @@ export default async function Agenda({ searchParams }: PageProps<"/panel/agenda"
                     <span key={c.id} className={`truncate rounded px-1 text-[11px] ${/reprogramar|tentativa/i.test(c.nota ?? "") ? "bg-[#FBE3C8]" : c.origen === "reprogramada" ? "bg-[#DCCBEA]" : c.profiles?.plan === "suelta" ? "bg-lila-suave" : "bg-menta"}`}>{hora(c.starts_at)} {c.profiles?.full_name}</span>
                   ))}
                   {cs.length > 3 && <span className="px-1 text-[11px]">+{cs.length - 3} más</span>}
+                  {gs.slice(0, 2).map((e) => <span key={e.id} className="truncate rounded border border-arena px-1 text-[11px] text-ciruela/70">{e.todoElDia ? "" : horaG(e.inicio) + " "}{e.titulo}</span>)}
+                  {gs.length > 2 && <span className="px-1 text-[11px] text-ciruela/70">+{gs.length - 2} de Google</span>}
                 </span>
               </Link>
             );
@@ -276,6 +321,7 @@ export default async function Agenda({ searchParams }: PageProps<"/panel/agenda"
           <span><span className="mr-1 inline-block size-3 rounded-sm border-l-4 border-lila-oscuro bg-[#DCCBEA] align-middle" />Reprogramada</span>
           <span><span className="mr-1 inline-block size-3 rounded-sm border-l-4 border-[#E8892B] bg-[#FBE3C8] align-middle" />A reprogramar / tentativa</span>
           <span><span className="mr-1 inline-block size-3 rounded-sm border border-dashed border-lila align-middle" />Libre (se puede reservar)</span>
+          {google.length > 0 && <span><span className="mr-1 inline-block size-3 rounded-sm border-l-4 border-ciruela/40 bg-[repeating-linear-gradient(135deg,#fff_0_3px,#F5EFE6_3px_6px)] align-middle" />De tu Google Calendar (solo lo ves vos)</span>}
         </p>
       </section>
 

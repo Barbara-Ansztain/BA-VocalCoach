@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { BotonCopiar } from "@/components/BotonCopiar";
 import { getPerfil } from "@/lib/auth";
+import { calendariosDe, probarCalendario } from "@/lib/google-calendar";
 import { CampoHora } from "@/components/CampoHora";
 import { getMensajesWpp } from "@/lib/whatsapp-datos";
 import { VARIABLES_WPP } from "@/lib/whatsapp";
@@ -8,7 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getConfig, getPeriodosPrecio } from "@/lib/config";
 import { formatoPesos, hoyAR } from "@/lib/reglas";
 import { FormAccion } from "@/components/FormAccion";
-import { nuevoLinkCalendario, agregarMensajeWpp, borrarMensajeWpp, guardarMensajeWpp, mandarMailPrueba, mandarZoomPrueba, agregarAusencia, agregarDiaExtra, quitarDiaExtra, agregarFeriado, agregarHorario, borrarPrecioMes, guardarConfig, guardarPrecioMes, quitarAusencia, quitarFeriado, quitarHorario } from "@/app/actions/admin";
+import { agregarCalendarioGoogle, quitarCalendarioGoogle, nuevoLinkCalendario, agregarMensajeWpp, borrarMensajeWpp, guardarMensajeWpp, mandarMailPrueba, mandarZoomPrueba, agregarAusencia, agregarDiaExtra, quitarDiaExtra, agregarFeriado, agregarHorario, borrarPrecioMes, guardarConfig, guardarPrecioMes, quitarAusencia, quitarFeriado, quitarHorario } from "@/app/actions/admin";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const nombreMes = (f: string) => `${MESES[Number(f.slice(5, 7)) - 1]} ${f.slice(0, 4)}`;
@@ -29,6 +30,7 @@ export default async function Configuracion() {
   const extrasPorDia = Map.groupBy(extras ?? [], (x) => x.fecha as string);
   const [mensajesWpp, perfil] = await Promise.all([getMensajesWpp(), getPerfil()]);
   const sitio = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
+  const calendarios = perfil?.profe_id ? await Promise.all((await calendariosDe(perfil.profe_id)).map(async (c) => ({ ...c, prueba: await probarCalendario(c.url) }))) : [];
   const linkCalendario = perfil ? `${sitio}/api/calendario/${perfil.calendario_token}.ics` : "";
   return (
     <>
@@ -141,7 +143,36 @@ export default async function Configuracion() {
       </section>
       <section className="tarjeta flex flex-col gap-3">
         <h2 className="titulo text-2xl">Google Calendar</h2>
-        <p className="text-sm">Tus clases aparecen solas en tu Google Calendar, con el nombre del alumno y el link de Zoom. Lo hacés una sola vez:</p>
+        <h3 className="font-bold">Tu Google Calendar en la app</h3>
+        <p className="text-sm">Lo que ya tenés anotado en tu Google aparece en la Agenda (rayado, solo lo ves vos), y la app no ofrece a los alumnos horarios que se pisen con eso. Los cambios que hagas en Google se ven en la app en unos minutos.</p>
+        {calendarios.length > 0 && (
+          <div className="flex flex-col gap-2">
+            {calendarios.map((c) => (
+              <form key={c.id} action={quitarCalendarioGoogle} className="flex flex-wrap items-center gap-2 rounded-xl bg-crema px-3 py-2 text-sm">
+                <input type="hidden" name="id" value={c.id} />
+                <strong className="min-w-0 flex-1 truncate">{c.nombre}</strong>
+                <span className={c.prueba.ok ? "text-petroleo" : "text-[#B4532A]"}>{c.prueba.ok ? `Conectado · ${c.prueba.cantidad} ${c.prueba.cantidad === 1 ? "evento" : "eventos"} en 2 semanas` : "No se puede leer: volvé a conectarlo"}</span>
+                <button className="underline">Desconectar</button>
+              </form>
+            ))}
+          </div>
+        )}
+        <details className="rounded-2xl bg-menta p-3 text-sm" open={calendarios.length === 0}>
+          <summary className="cursor-pointer font-bold">{calendarios.length ? "Conectar otro calendario" : "Conectar mi Google Calendar"}</summary>
+          <ol className="mt-2 flex list-decimal flex-col gap-1 pl-5">
+            <li>En la compu, abrí <a href="https://calendar.google.com/calendar/u/0/r/settings" target="_blank" rel="noreferrer" className="font-bold underline">la configuración de Google Calendar</a>.</li>
+            <li>A la izquierda, en «Configuración de mis calendarios», tocá tu nombre.</li>
+            <li>Bajá hasta «Integrar el calendario» y copiá la <strong>Dirección secreta en formato iCal</strong> (tocá el ojito y después copiar).</li>
+            <li>Pegala acá abajo y tocá Conectar.</li>
+          </ol>
+          <FormAccion action={agregarCalendarioGoogle} className="mt-3 flex flex-col gap-2">
+            <label className="etiqueta">Dirección secreta en formato iCal<input name="url" required className="campo" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" /></label>
+            <label className="etiqueta">Nombre (opcional)<input name="nombre" className="campo" placeholder="Ej. Personal" /></label>
+            <button className="btn-primario self-start px-4 py-2 text-sm">Conectar</button>
+          </FormAccion>
+        </details>
+        <h3 className="mt-2 font-bold">Tus clases en tu Google Calendar</h3>
+        <p className="text-sm">Al revés: tus clases aparecen solas en tu Google Calendar, con el nombre del alumno y el link de Zoom. Lo hacés una sola vez:</p>
         <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm">
           <li>Copiá este link.</li>
           <li>Abrí <strong>calendar.google.com</strong> en la compu. A la izquierda, al lado de «Otros calendarios», tocá <strong>＋</strong> y elegí <strong>Desde URL</strong>.</li>
