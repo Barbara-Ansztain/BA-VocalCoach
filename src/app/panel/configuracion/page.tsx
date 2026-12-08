@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getConfig, getPeriodosPrecio } from "@/lib/config";
 import { formatoPesos, hoyAR } from "@/lib/reglas";
 import { FormAccion } from "@/components/FormAccion";
-import { agregarCalendarioGoogle, quitarCalendarioGoogle, nuevoLinkCalendario, agregarMensajeWpp, borrarMensajeWpp, guardarMensajeWpp, mandarMailPrueba, mandarZoomPrueba, agregarAusencia, agregarDiaExtra, quitarDiaExtra, agregarFeriado, agregarHorario, borrarPrecioMes, guardarConfig, guardarPrecioMes, quitarAusencia, quitarFeriado, quitarHorario } from "@/app/actions/admin";
+import { actualizarFeriados, agregarCalendarioGoogle, quitarCalendarioGoogle, nuevoLinkCalendario, agregarMensajeWpp, borrarMensajeWpp, guardarMensajeWpp, mandarMailPrueba, mandarZoomPrueba, agregarAusencia, agregarDiaExtra, quitarDiaExtra, agregarFeriado, agregarHorario, borrarPrecioMes, guardarConfig, guardarPrecioMes, quitarAusencia, quitarFeriado, quitarHorario } from "@/app/actions/admin";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const nombreMes = (f: string) => `${MESES[Number(f.slice(5, 7)) - 1]} ${f.slice(0, 4)}`;
@@ -66,14 +66,34 @@ export default async function Configuracion() {
         </section>
         <section className="tarjeta flex flex-[1_1_300px] flex-col gap-3">
           <h2 className="font-serif text-xl sm:text-2xl">Feriados</h2>
-          <p className="text-sm">Esos días no se puede reservar. Se recuperan en los meses de 5 clases.</p>
-          {feriados?.map((f) => (
-            <form key={f.date} action={quitarFeriado} className="flex items-center justify-between border-b border-arena pb-2.5">
-              <input type="hidden" name="fecha" value={f.date} />
-              <span><strong>{new Date(f.date + "T12:00:00").toLocaleDateString("es-AR")}</strong> · {f.name}</span>
-              <button className="text-sm underline">Quitar</button>
-            </form>
-          ))}
+          <p className="text-sm">Esos días no se puede reservar. Se recuperan en los meses de 5 clases. Los feriados de Argentina se cargan solos desde Google y se actualizan todos los días; si un feriado trabajás, quitalo y no vuelve a aparecer.</p>
+          {(() => {
+            const fila = (f: { date: string; name: string; origen: string }) => (
+              <form key={f.date} action={quitarFeriado} className="flex items-center justify-between gap-3 border-b border-arena py-2">
+                <input type="hidden" name="fecha" value={f.date} />
+                <span className="min-w-0 text-sm"><strong className="capitalize">{new Date(f.date + "T12:00:00").toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "short" })}</strong> · {f.name}
+                  {f.origen === "google" && <span className="ml-1.5 chip bg-arena">automático</span>}</span>
+                <button className="shrink-0 text-sm underline">Quitar</button>
+              </form>
+            );
+            const lista = (feriados ?? []) as { date: string; name: string; origen: string }[];
+            return (
+              <>
+                {lista.slice(0, 6).map(fila)}
+                {lista.length > 6 && (
+                  <details className="group/fer">
+                    <summary className="cursor-pointer list-none py-2 text-sm font-bold text-petroleo [&::-webkit-details-marker]:hidden">
+                      <span className="group-open/fer:hidden">Ver los {lista.length - 6} que siguen</span><span className="hidden group-open/fer:inline">Ver menos</span>
+                    </summary>
+                    {lista.slice(6).map(fila)}
+                  </details>
+                )}
+              </>
+            );
+          })()}
+          <FormAccion action={actualizarFeriados} className="flex flex-wrap items-center gap-3">
+            <button className="btn-secundario px-4 py-2 text-sm">Actualizar feriados ahora</button>
+          </FormAccion>
           <FormAccion action={agregarFeriado} className="flex flex-wrap items-end gap-3 pt-2">
             <label className="etiqueta">Fecha<input type="date" name="fecha" required className="campo" /></label>
             <label className="etiqueta flex-1">Nombre<input name="nombre" className="campo" placeholder="Feriado" /></label>

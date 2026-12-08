@@ -12,11 +12,13 @@ import { getConfig, getPrecios } from "@/lib/config";
 import { borrarReunionZoom, crearReunionZoom, probarZoom } from "@/lib/zoom";
 import { asegurarReunion, sincronizarZoom } from "@/lib/zoom-bot";
 import { leerDatos } from "@/lib/datos-alumno";
-import { mailClaseAgendada, probarMail } from "@/lib/email";
+import { mailClaseAgendada, mailHorarioLiberado, probarMail } from "@/lib/email";
 import { sumarDias } from "@/lib/agenda";
 import { eventosGoogle, normalizarLinkIcs, pisaGoogle, probarCalendario } from "@/lib/google-calendar";
 import { profeActual } from "@/lib/profe";
 import { prepararAcceso } from "@/lib/acceso";
+import { sincronizarFeriados } from "@/lib/feriados";
+import { sigueLibre } from "@/lib/liberados";
 
 type Resultado = { error?: string; ok?: string; acceso?: { link: string; telefono: string | null; nombre: string } };
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -358,8 +360,25 @@ export async function agregarFeriado(_: Resultado, form: FormData): Promise<Resu
 
 export async function quitarFeriado(form: FormData) {
   await requireAdmin();
-  await (await dbProfe()).from("holidays").delete().eq("date", s(form, "fecha"));
+  const db = await dbProfe();
+  const fecha = s(form, "fecha");
+  const { data: f } = await db.from("holidays").select("origen").eq("date", fecha).maybeSingle();
+  // Si vino de Google, se anota para que la actualización diaria no lo vuelva a cargar
+  if (f?.origen === "google") await db.from("feriados_ignorados").upsert({ date: fecha }, { onConflict: "profe_id,date", ignoreDuplicates: true });
+  await db.from("holidays").delete().eq("date", fecha);
   revalidatePath("/panel", "layout");
+}
+
+/** Trae ahora los feriados de Argentina (también se hace solo todos los días). */
+export async function actualizarFeriados(): Promise<Resultado> {
+  const yo = await requireAdmin();
+  try {
+    const r = await sincronizarFeriados(yo.profe_id ?? undefined);
+    revalidatePath("/panel", "layout");
+    return { ok: r.agregados ? `Listo: se sumaron ${r.agregados} feriados.` : "Listo: ya estaban todos los feriados cargados." };
+  } catch {
+    return { error: "No pude traer los feriados de Google ahora. Probá en un rato." };
+  }
 }
 
 export async function guardarConfig(_: Resultado, form: FormData): Promise<Resultado> {
@@ -726,7 +745,7 @@ export async function crearZoomClase(_: Resultado, form: FormData): Promise<Resu
   try {
     const nombre = (c.profiles as unknown as { full_name: string } | null)?.full_name ?? "";
     const z = await crearReunionZoom({ tema: `Clase de canto · ${nombre}`, inicio: new Date(c.starts_at), duracionMin: c.duration_min });
-    if (!z) return { error: "Zoom no está conectado: faltan las credenciales en las variables de entorno." };
+    if (!z) return { error: "Zoom no está conectado en esta página: faltan las claves de Zoom (ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET) en Netlify." };
     await db.from("lessons").update({ zoom_join_url: z.joinUrl, zoom_meeting_id: z.id }).eq("id", c.id);
     revalidatePath("/panel", "layout");
     return { ok: "Listo, se creó la reunión de Zoom." };
@@ -769,4 +788,20 @@ export async function quitarCalendarioGoogle(form: FormData) {
   await requireAdmin();
   await (await dbProfe()).from("calendarios_externos").delete().eq("id", s(form, "id"));
   revalidatePath("/panel", "layout");
+}
+
+/** Le avisa por mail a los alumnos que usan la app que se liberó el horario de una clase cancelada. */
+export async function difundirHorario(_: Resultado, form: FormData): Promise<Resultado> {
+  await requireAdmin();
+  const db = await dbProfe();
+  const { data: c } = await db.from("lessons").select("starts_at, student_id, status").eq("id", s(form, "id")).single();
+  if (!c || c.status !== "cancelada") return { error: "Esa clase no está cancelada." };
+  if (!(await sigueLibre(c.starts_at))) return { error: "Ese horario ya no está libre (alguien lo reservó o está bloqueado)." };
+  const { data: alumnos } = await db.from("profiles").select("full_name, email")
+    .eq("role", "alumno").eq("active", true).not("user_id", "is", null).not("email", "is", null).neq("id", c.student_id);
+  const cuando = new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(c.starts_at));
+  const link = `${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/alumno/reservar`;
+  const enviados = await Promise.all((alumnos ?? []).map((a) => mailHorarioLiberado({ to: a.email!, nombre: a.full_name ?? "", cuando, link }).catch(() => false)));
+  const n = enviados.filter(Boolean).length;
+  return n ? { ok: `Listo: le avisé por mail a ${n} ${n === 1 ? "alumno" : "alumnos"}.` } : { error: "No pude mandar mails (revisá que los alumnos tengan mail y que el mail de la app esté configurado)." };
 }

@@ -4,11 +4,13 @@ import { BotonWhatsApp } from "@/components/BotonWhatsApp";
 import { datosClase, getMensajesWpp } from "@/lib/whatsapp-datos";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { sigueLibre } from "@/lib/liberados";
+import { BotonCopiar } from "@/components/BotonCopiar";
 import { createClient } from "@/lib/supabase/server";
-import { fechaHora, hora, hoyAR, sumarMinutos } from "@/lib/reglas";
+import { fechaHora, hora, hoyAR, msAhora, sumarMinutos } from "@/lib/reglas";
 import { FormAccion } from "@/components/FormAccion";
 import { Estado } from "@/components/Estado";
-import { cambiarModalidad, cancelarClaseAdmin, etiquetarClase, marcarClase, moverClase, restaurarClase, crearZoomClase } from "@/app/actions/admin";
+import { difundirHorario, cambiarModalidad, cancelarClaseAdmin, etiquetarClase, marcarClase, moverClase, restaurarClase, crearZoomClase } from "@/app/actions/admin";
 
 const ETIQUETAS = ["A reprogramar", "Tentativa", "Clase de prueba", "Virtual", "Recupera feriado"];
 const MOTIVOS = ["Feriado", "Me enfermé", "El alumno avisó con tiempo", "Viaje", "Otro"];
@@ -22,6 +24,9 @@ export default async function Clase({ params }: PageProps<"/panel/clases/[id]">)
   const fecha = hoyAR(new Date(c.starts_at));
   const activa = c.status === "reservada" || c.status === "asistio";
   const mensajesWpp = await getMensajesWpp();
+  // Clase cancelada a futuro cuyo horario sigue libre: se puede difundir
+  const liberado = c.status === "cancelada" && new Date(c.starts_at).getTime() > msAhora() && (await sigueLibre(c.starts_at));
+  const textoDifusion = `¡Se liberó un horario de clase! ${fechaHora(c.starts_at)}. Si lo querés, reservalo en la app: ${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/alumno/reservar`;
 
   return (
     <>
@@ -110,6 +115,21 @@ export default async function Clase({ params }: PageProps<"/panel/clases/[id]">)
             <input type="hidden" name="id" value={c.id} />
             <button className="btn-secundario">Volver a activarla</button>
           </form>
+        </section>
+      )}
+      {liberado && (
+        <section className="flex flex-col gap-3 rounded-2xl bg-menta p-5 sm:p-6">
+          <h2 className="font-serif text-2xl">Difundir el horario liberado</h2>
+          <p className="text-sm">A los alumnos que usan la app ya les aparece como aviso en su inicio («Se liberó un horario»). Si querés, avisales también por mail o por el grupo de WhatsApp.</p>
+          <p className="rounded-xl bg-white/70 p-3 text-sm">{textoDifusion}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <FormAccion action={difundirHorario} className="flex flex-wrap items-center gap-2">
+              <input type="hidden" name="id" value={c.id} />
+              <button className="btn-primario">Avisar por mail a los alumnos</button>
+            </FormAccion>
+            <a href={`https://wa.me/?text=${encodeURIComponent(textoDifusion)}`} target="_blank" rel="noreferrer" className="rounded-xl bg-[#25D366] px-4 py-3 font-bold text-white hover:bg-[#1ebe5b]">Mandar al grupo de WhatsApp</a>
+            <BotonCopiar texto={textoDifusion} etiqueta="Copiar texto" />
+          </div>
         </section>
       )}
     </>

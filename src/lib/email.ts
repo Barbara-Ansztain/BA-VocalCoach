@@ -36,6 +36,15 @@ async function enviar(to: string | null | undefined, subject: string, html: stri
   return true;
 }
 
+/** Aviso de horario liberado (cuando se cancela una clase). */
+export async function mailHorarioLiberado(p: { to: string; nombre: string; cuando: string; link: string }) {
+  const nombre = p.nombre.split(" ")[0] || "";
+  return enviar(p.to, "Se liberó un horario de clase", plantilla(`¡Hola${nombre ? `, ${nombre}` : ""}!`, `
+    <p>Se liberó un horario: <strong>${p.cuando}</strong>.</p>
+    <p>Si querés sumar una clase o recuperar una, reservalo desde la app antes de que lo tome otra persona:</p>
+    <p style="margin:24px 0"><a href="${p.link}" style="background:#286B68;color:#fff;text-decoration:none;padding:14px 22px;border-radius:12px;font-weight:bold;display:inline-block">Ver horario</a></p>`));
+}
+
 /** Link para entrar a la app y crear la contraseña. */
 export async function mailAcceso(p: { to: string; nombre: string; link: string }) {
   const nombre = p.nombre.split(" ")[0] || "";

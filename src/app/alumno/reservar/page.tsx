@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { requireAlumno } from "@/lib/auth";
 import { horariosLibres } from "@/lib/agenda";
+import { horariosLiberados } from "@/lib/liberados";
 import { hora as horaDe, ZONA } from "@/lib/reglas";
 import { FormAccion } from "@/components/FormAccion";
 import { reprogramar, reservar } from "@/app/actions/alumno";
@@ -9,10 +10,11 @@ const dia = new Intl.DateTimeFormat("es-AR", { timeZone: ZONA, weekday: "long", 
 
 export default async function Reservar({ searchParams }: PageProps<"/alumno/reservar">) {
   await connection(); // la hora actual se calcula en cada visita
-  await requireAlumno();
+  const alumno = await requireAlumno();
   const sp = await searchParams;
   const reprogramarId = typeof sp.reprogramar === "string" ? sp.reprogramar : null;
-  const libres = await horariosLibres();
+  const [libres, liberados] = await Promise.all([horariosLibres(), horariosLiberados(alumno.id)]);
+  const esLiberado = new Set(liberados.map((l) => new Date(l).getTime()));
   const porDia = Map.groupBy(libres, (l) => dia.format(new Date(l)));
 
   return (
@@ -28,7 +30,9 @@ export default async function Reservar({ searchParams }: PageProps<"/alumno/rese
               <FormAccion key={h} action={reprogramarId ? reprogramar : reservar} className="flex flex-wrap gap-2">
                 <input type="hidden" name="inicio" value={h} />
                 {reprogramarId && <input type="hidden" name="id" value={reprogramarId} />}
-                <button className="btn-secundario">{horaDe(h)}</button>
+                <button className={`btn-secundario ${esLiberado.has(new Date(h).getTime()) ? "border-petroleo bg-menta" : ""}`}>
+                  {horaDe(h)}{esLiberado.has(new Date(h).getTime()) && <span className="ml-1.5 text-xs font-bold">· liberado</span>}
+                </button>
               </FormAccion>
             ))}
           </div>

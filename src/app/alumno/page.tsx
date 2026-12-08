@@ -3,7 +3,9 @@ import Link from "next/link";
 import { requireAlumno } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { avisoATiempo, haceHoras, fechaHora, formatoPesos, NOMBRE_PLAN, recargoCuota, textoDuracion, estadoCuota } from "@/lib/reglas";
-import { cancelar, pasarAVirtual } from "@/app/actions/alumno";
+import { cancelar, pasarAVirtual, reservar } from "@/app/actions/alumno";
+import { horariosLiberados } from "@/lib/liberados";
+import { FormAccion } from "@/components/FormAccion";
 import { getConfig } from "@/lib/config";
 import { cantidadCompletos } from "@/lib/datos-alumno";
 
@@ -13,10 +15,11 @@ export default async function InicioAlumno({ searchParams }: PageProps<"/alumno"
   const sp = await searchParams;
   const supabase = await createClient();
   const cfg = await getConfig();
-  const [{ data: clases }, { data: pendientes }, { data: grabaciones }] = await Promise.all([
+  const [{ data: clases }, { data: pendientes }, { data: grabaciones }, liberados] = await Promise.all([
     supabase.from("lessons").select("*").eq("status", "reservada").gte("starts_at", haceHoras(1)).order("starts_at").limit(5),
     supabase.from("payments").select("*").in("status", ["pendiente", "en_revision"]).order("created_at"),
     supabase.from("recordings").select("id, commented_at").not("comment", "is", null).order("commented_at", { ascending: false }).limit(1),
+    horariosLiberados(alumno.id),
   ]);
   const [proxima, ...siguientes] = clases ?? [];
   const deuda = (pendientes ?? []).filter((p) => p.status === "pendiente")
@@ -44,6 +47,22 @@ export default async function InicioAlumno({ searchParams }: PageProps<"/alumno"
           <span><strong className="block">Completá tus datos</strong><span className="text-sm">Contacto de emergencia, cuándo podés recuperar clases y más. Solo los ve Barbi.</span></span>
           <span aria-hidden="true" className="text-xl">›</span>
         </Link>
+      )}
+      {liberados.length > 0 && (
+        <section className="flex flex-col gap-3 rounded-2xl border-2 border-petroleo bg-white p-4 sm:p-5">
+          <p className="flex items-center gap-2 font-bold"><span className="relative flex size-2.5"><span className="absolute inline-flex size-full animate-ping rounded-full bg-petroleo opacity-60" /><span className="relative inline-flex size-2.5 rounded-full bg-petroleo" /></span>
+            {liberados.length === 1 ? "¡Se liberó un horario!" : `¡Se liberaron ${liberados.length} horarios!`}</p>
+          <p className="text-sm">Alguien canceló su clase. Si querés sumar una o recuperar, reservalo antes de que lo tome otra persona.</p>
+          <div className="flex flex-wrap gap-2">
+            {liberados.slice(0, 4).map((h) => (
+              <FormAccion key={h} action={reservar} className="flex flex-col gap-1">
+                <input type="hidden" name="inicio" value={h} />
+                <button className="btn-secundario px-4 py-2.5 text-sm first-letter:uppercase">{fechaHora(h)}</button>
+              </FormAccion>
+            ))}
+          </div>
+          {liberados.length > 4 && <Link href="/alumno/reservar" className="text-sm font-bold">Ver todos →</Link>}
+        </section>
       )}
       {sp.reservada && <p className="rounded-xl bg-menta p-3 text-sm">¡Clase reservada! Te mandamos un mail con los detalles.</p>}
       {sp.reprogramada && <p className="rounded-xl bg-menta p-3 text-sm">¡Clase reprogramada! Te mandamos un mail con el nuevo horario.</p>}

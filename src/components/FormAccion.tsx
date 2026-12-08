@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
+import { useActionState, useEffect, useRef, type ReactNode } from "react";
 import { BotonCopiar } from "./BotonCopiar";
 import { linkWhatsapp } from "@/lib/whatsapp";
 
@@ -12,10 +12,15 @@ export function FormAccion({ action, children, className = "" }: {
   action: (prev: Estado, form: FormData) => Promise<Estado>; children: ReactNode; className?: string;
 }) {
   const [estado, accion, pendiente] = useActionState<Estado, FormData>(action, {});
+  const form = useRef<HTMLFormElement>(null);
+  // Avisa que se guardó bien (una ventana que lo contiene se cierra sola), salvo que haya un link para mandar
+  useEffect(() => {
+    if (estado.ok && !estado.acceso) form.current?.dispatchEvent(new Event("accion-ok", { bubbles: true }));
+  }, [estado]);
   const a = estado.acceso;
   const wpp = a ? linkWhatsapp(a.telefono, `¡Hola${a.nombre ? ` ${a.nombre.split(" ")[0]}` : ""}! Te paso el link para entrar a la app de las clases y crear tu contraseña (dura 7 días): ${a.link}`) : null;
   return (
-    <form action={accion} className={className} aria-busy={pendiente}>
+    <form ref={form} action={accion} className={className} aria-busy={pendiente}>
       <fieldset disabled={pendiente} className="contents">{children}</fieldset>
       {estado.error && <p className="basis-full text-sm font-bold text-[#9B2C2C]">{estado.error}</p>}
       {estado.ok && <p className="basis-full text-sm font-bold text-petroleo">{estado.ok}</p>}

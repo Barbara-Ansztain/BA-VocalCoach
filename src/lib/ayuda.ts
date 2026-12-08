@@ -334,6 +334,39 @@ export const AYUDA: Ayuda[] = [
     ir: { href: "/panel/pagos", texto: "Ir a Pagos" },
   },
   {
+    id: "meses-anteriores", tema: "Cobros", pregunta: "¿Dónde veo los pagos de meses anteriores?",
+    palabras: "meses anteriores viejos pasados historial archivo carpeta informe excel descargar noviembre octubre resumen mes",
+    pasos: [
+      "En «Pagos» se ve solo el mes actual (y arriba de todo, las deudas que quedaron sin pagar de otros meses).",
+      "Abajo, en «Meses anteriores», hay una carpeta por mes con lo que se cobró y lo que quedó pendiente.",
+      "Tocá una carpeta para ver ese mes. Ahí podés corregir pagos y tocar «Descargar Excel del mes» para guardar el informe.",
+      "Con «Volver al mes actual» regresás.",
+    ],
+    ir: { href: "/panel/pagos", texto: "Ir a Pagos" },
+  },
+  {
+    id: "feriados-auto", tema: "Configuración", pregunta: "¿Los feriados se cargan solos?",
+    palabras: "feriados automaticos argentina google cargan solos puente turistico trabajo feriado quitar volver aparecer actualizar",
+    pasos: [
+      "Sí: los feriados de Argentina (incluidos los puentes turísticos) se cargan solos desde Google hasta fin del año que viene, y se actualizan todos los días.",
+      "En «Configuración» → «Feriados» aparecen con la etiqueta «automático».",
+      "Si un feriado trabajás, tocá «Quitar»: no vuelve a aparecer.",
+      "Si el Gobierno mueve un feriado, la app lo cambia sola. Para traerlos al instante, tocá «Actualizar feriados ahora».",
+    ],
+    ir: { href: "/panel/configuracion", texto: "Ir a Configuración" },
+  },
+  {
+    id: "horario-liberado", tema: "Agenda", pregunta: "¿Cómo aviso que se liberó un horario porque se canceló una clase?",
+    palabras: "liberado libre cancelaron cancelacion avisar difundir horario disponible grupo whatsapp mail alumnos recuperar ocupar",
+    pasos: [
+      "Cuando se cancela una clase y el horario queda libre, a los alumnos que usan la app les aparece solo un aviso en su inicio: «¡Se liberó un horario!», con un botón para reservarlo. En «Reservar» también figura como «liberado».",
+      "Si querés difundirlo más: entrá a esa clase cancelada (desde la Agenda). Abajo aparece «Difundir el horario liberado».",
+      "Tocá «Avisar por mail a los alumnos» (les llega a todos los que usan la app, menos a quien canceló) o «Mandar al grupo de WhatsApp», que abre WhatsApp con el mensaje listo para elegir el grupo.",
+      "En cuanto alguien lo reserva, el aviso desaparece solo.",
+    ],
+    ir: { href: "/panel/agenda", texto: "Ir a Agenda" },
+  },
+  {
     id: "deuda", tema: "Cobros", pregunta: "¿Cómo cargo una deuda vieja o un pago que falta?",
     palabras: "deuda debe vieja meses anteriores cargar deuda falta pagar atrasado le debo",
     pasos: [
