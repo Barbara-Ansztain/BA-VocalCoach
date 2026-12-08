@@ -8,7 +8,7 @@ import { TutorialAlumno } from "@/components/TutorialAlumno";
 import { BotonTutorial } from "@/components/Tutorial";
 import { Cargador } from "@/components/Cargador";
 
-const LINKS = [["/alumno", "Inicio"], ["/alumno/reservar", "Reservar"], ["/alumno/pagos", "Pagos"], ["/alumno/material", "Material"], ["/alumno/grabaciones", "Grabaciones"]];
+const LINKS = [["/alumno", "Inicio"], ["/alumno/reservar", "Reservar"], ["/alumno/pagos", "Pagos"], ["/alumno/material", "Material"], ["/alumno/grabaciones", "Grabaciones"], ["/alumno/datos", "Mis datos"]];
 
 export default function LayoutAlumno({ children }: LayoutProps<"/alumno">) {
   // Encabezado y menú al instante; solo el contenido espera los datos.

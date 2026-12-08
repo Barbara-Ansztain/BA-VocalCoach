@@ -200,6 +200,17 @@ export const AYUDA: Ayuda[] = [
     ir: { href: "/panel/alumnos", texto: "Ir a Alumnos" },
   },
   {
+    id: "datos-alumnos", tema: "Alumnos", pregunta: "¿Dónde veo los datos de mis alumnos (emergencia, cumpleaños, cuándo pueden recuperar)?",
+    palabras: "datos alumnos planilla excel contacto de emergencia cumpleaños recuperar disponibilidad fotos redes factura mis datos ficha completa",
+    pasos: [
+      "Cada alumno los completa en «Mis datos», en su app. Es privado: solo lo ven él y vos.",
+      "Para verlos todos juntos, entrá a «Alumnos» → «Planilla de datos». Ahí también podés tocar «Descargar Excel».",
+      "Los de un alumno solo están en su ficha, en «Datos del alumno».",
+      "Si no usa la app, completalos vos desde su ficha con «Completar o corregir sus datos».",
+    ],
+    ir: { href: "/panel/alumnos/planilla", texto: "Ir a la planilla" },
+  },
+  {
     id: "quien-paga", tema: "Alumnos", pregunta: "¿Cómo anoto que las clases las paga otra persona (por ejemplo, la mamá)?",
     palabras: "quien paga paga otra persona mama papa hermana nena chico menor pagador",
     pasos: [

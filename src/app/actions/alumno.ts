@@ -11,6 +11,7 @@ import { borrarReunionZoom, crearReunionZoom } from "@/lib/zoom";
 import { asegurarReunion } from "@/lib/zoom-bot";
 import { mailClaseAgendada } from "@/lib/email";
 import { crearPreferencia } from "@/lib/mercadopago";
+import { leerDatos } from "@/lib/datos-alumno";
 
 const CUPO_MENSUAL = { mensual_2: 2, mensual_4: 4 } as const;
 
@@ -187,4 +188,13 @@ export async function pasarAVirtual(form: FormData) {
   }).catch(console.error);
   revalidatePath("/alumno");
   redirect("/alumno?virtual=1");
+}
+
+/** El alumno guarda sus propios datos (solo las preguntas conocidas). */
+export async function guardarMisDatos(_: Resultado, form: FormData): Promise<Resultado> {
+  const alumno = await requireAlumno();
+  const { error } = await createAdminClient().from("profiles")
+    .update({ datos: leerDatos(form), datos_actualizados_at: new Date().toISOString() }).eq("id", alumno.id);
+  revalidatePath("/alumno", "layout");
+  return error ? { error: "No se pudo guardar. Probá de nuevo." } : { ok: "¡Gracias! Tus datos quedaron guardados." };
 }

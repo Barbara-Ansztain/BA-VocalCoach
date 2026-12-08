@@ -11,6 +11,7 @@ import { duracionEntre, errorHasta, sumarMinutos, hora, hoyAR, OFFSET, periodoAc
 import { getConfig, getPrecios } from "@/lib/config";
 import { borrarReunionZoom, crearReunionZoom, probarZoom } from "@/lib/zoom";
 import { asegurarReunion, sincronizarZoom } from "@/lib/zoom-bot";
+import { leerDatos } from "@/lib/datos-alumno";
 import { mailClaseAgendada, probarMail } from "@/lib/email";
 import { sumarDias } from "@/lib/agenda";
 
@@ -666,4 +667,13 @@ export async function nuevoLinkCalendario() {
   const yo = await requireAdmin();
   await createAdminClient().from("profiles").update({ calendario_token: crypto.randomUUID() }).eq("id", yo.id);
   revalidatePath("/panel/configuracion");
+}
+
+/** La profe completa o corrige los datos de un alumno (por ejemplo, alguien que no usa la app). */
+export async function guardarDatosAlumno(_: Resultado, form: FormData): Promise<Resultado> {
+  await requireAdmin();
+  const { error } = await (await dbProfe()).from("profiles")
+    .update({ datos: leerDatos(form), datos_actualizados_at: new Date().toISOString() }).eq("id", s(form, "id"));
+  revalidatePath("/panel/alumnos", "layout");
+  return error ? { error: "No se pudo guardar." } : { ok: "Datos guardados." };
 }

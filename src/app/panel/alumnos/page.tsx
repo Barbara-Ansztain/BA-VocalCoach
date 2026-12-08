@@ -22,7 +22,10 @@ export default async function Alumnos() {
     (a.pausas ?? []).find((p) => !p.hasta || p.hasta >= hoy);
   return (
     <>
-      <h1 className="font-serif font-normal text-3xl leading-tight sm:text-4xl lg:text-5xl">Alumnos <span className="font-sans text-lg">· {data?.filter((a) => a.active).length ?? 0} activos</span></h1>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <h1 className="font-serif font-normal text-3xl leading-tight sm:text-4xl lg:text-5xl">Alumnos <span className="font-sans text-lg">· {data?.filter((a) => a.active).length ?? 0} activos</span></h1>
+        <Link href="/panel/alumnos/planilla" className="btn-secundario">Planilla de datos</Link>
+      </header>
       <p className="flex flex-wrap gap-4 text-sm"><PuntoEstado estado="activo" conTexto /><PuntoEstado estado="manual" conTexto /><PuntoEstado estado="inactivo" conTexto /></p>
       <details className="tarjeta group/det">
         <summary className="cursor-pointer list-none font-bold text-petroleo [&::-webkit-details-marker]:hidden">＋ Agregar alumno</summary>

@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { avisoATiempo, haceHoras, fechaHora, formatoPesos, NOMBRE_PLAN, recargoCuota, textoDuracion } from "@/lib/reglas";
 import { cancelar, pasarAVirtual } from "@/app/actions/alumno";
 import { getConfig } from "@/lib/config";
+import { cantidadCompletos } from "@/lib/datos-alumno";
 
 export default async function InicioAlumno({ searchParams }: PageProps<"/alumno">) {
   await connection(); // la hora actual se calcula en cada visita
@@ -24,6 +25,12 @@ export default async function InicioAlumno({ searchParams }: PageProps<"/alumno"
   return (
     <>
       <h1 className="font-serif font-normal text-3xl leading-tight sm:text-4xl lg:text-5xl">Hola, {alumno.full_name.split(" ")[0]}</h1>
+      {cantidadCompletos(alumno.datos ?? {}) === 0 && (
+        <Link href="/alumno/datos" className="flex items-center justify-between gap-3 rounded-2xl bg-lila-suave p-4">
+          <span><strong className="block">Completá tus datos</strong><span className="text-sm">Contacto de emergencia, cuándo podés recuperar clases y más. Solo los ve Barbi.</span></span>
+          <span aria-hidden="true" className="text-xl">›</span>
+        </Link>
+      )}
       {sp.reservada && <p className="rounded-xl bg-menta p-3 text-sm">¡Clase reservada! Te mandamos un mail con los detalles.</p>}
       {sp.reprogramada && <p className="rounded-xl bg-menta p-3 text-sm">¡Clase reprogramada! Te mandamos un mail con el nuevo horario.</p>}
       {sp.virtual && <p className="rounded-xl bg-menta p-3 text-sm">¡Listo! Tu clase pasó a ser virtual. Te mandamos el link de Zoom por mail.</p>}

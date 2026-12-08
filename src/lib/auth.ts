@@ -19,6 +19,7 @@ export type Perfil = {
   notes: string | null;
   tyc_accepted_at: string | null;
   tour_completed_at: string | null;
+  datos: Record<string, string | string[] | undefined>;
   profe_id: string | null;
   calendario_token: string;
   active: boolean;

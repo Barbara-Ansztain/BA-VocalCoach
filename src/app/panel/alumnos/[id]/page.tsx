@@ -1,4 +1,6 @@
 import { connection } from "next/server";
+import { FormDatos } from "@/components/FormDatos";
+import { CAMPOS, SECCIONES, cantidadCompletos, mostrarValor } from "@/lib/datos-alumno";
 import { CampoHora } from "@/components/CampoHora";
 import { BotonWhatsApp } from "@/components/BotonWhatsApp";
 import { datosClase, datosPago, getMensajesWpp } from "@/lib/whatsapp-datos";
@@ -13,7 +15,7 @@ import { FormAccion } from "@/components/FormAccion";
 import { Estado } from "@/components/Estado";
 import { Recordatorios } from "@/components/Recordatorios";
 import { estadoAlumno, PuntoEstado } from "@/components/PuntoEstado";
-import { agregarHorarioAlumno, agregarNota, comentarGrabacion, guardarAlumno, invitarAlumno, pausarAlumno, quitarHorarioAlumno, quitarPausa } from "@/app/actions/admin";
+import { guardarDatosAlumno, agregarHorarioAlumno, agregarNota, comentarGrabacion, guardarAlumno, invitarAlumno, pausarAlumno, quitarHorarioAlumno, quitarPausa } from "@/app/actions/admin";
 
 export default async function Ficha({ params }: PageProps<"/panel/alumnos/[id]">) {
   await connection(); // la hora actual se calcula en cada visita
@@ -155,6 +157,26 @@ export default async function Ficha({ params }: PageProps<"/panel/alumnos/[id]">
             <label className="flex items-center gap-2"><input type="checkbox" name="acepta_whatsapp" defaultChecked={a.acepta_whatsapp} className="size-5 accent-petroleo" /> Acepta recordatorios por WhatsApp</label>
             <button className="btn-primario sm:col-span-2">Guardar</button>
           </FormAccion>
+          <section className="tarjeta flex flex-col gap-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="titulo text-2xl">Datos del alumno</h2>
+              <span className="text-sm">{cantidadCompletos(a.datos ?? {})} de {CAMPOS.length} completos{a.datos_actualizados_at ? ` · actualizado el ${new Date(a.datos_actualizados_at).toLocaleDateString("es-AR")}` : ""}</span>
+            </div>
+            {cantidadCompletos(a.datos ?? {}) === 0 && <p className="text-sm">Todavía no completó sus datos. {a.user_id ? "Los puede completar en «Mis datos» de su app." : "Como no usa la app, completalos vos acá abajo."}</p>}
+            {SECCIONES.map((s) => {
+              const llenos = s.campos.filter((c) => mostrarValor(c, a.datos?.[c.clave]));
+              return llenos.length ? (
+                <div key={s.titulo} className="flex flex-col gap-1">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-petroleo">{s.titulo}</h3>
+                  {llenos.map((c) => <p key={c.clave} className="text-sm"><span className="text-ciruela/70">{c.pregunta}</span> <strong>{mostrarValor(c, a.datos[c.clave])}</strong></p>)}
+                </div>
+              ) : null;
+            })}
+            <details className="rounded-2xl bg-crema p-3">
+              <summary className="cursor-pointer font-bold text-petroleo">Completar o corregir sus datos</summary>
+              <div className="mt-3"><FormDatos datos={a.datos ?? {}} accion={guardarDatosAlumno} alumnoId={a.id} textoBoton="Guardar datos" /></div>
+            </details>
+          </section>
         </div>
         <div className="flex flex-[1_1_280px] flex-col gap-6">
           <Recordatorios items={recordatorios ?? []} alumnoFijo={a.id} />
