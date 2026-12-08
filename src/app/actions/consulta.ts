@@ -26,6 +26,6 @@ export async function enviarConsulta(_: EstadoConsulta, form: FormData): Promise
     experience: d.experiencia, message: d.mensaje || null, tyc_accepted_at: new Date().toISOString(),
   });
   if (error) return { ok: false, error: "No pudimos enviar la consulta. Probá de nuevo en un rato." };
-  await mailNuevaConsulta({ nombre: d.nombre, email: d.email, telefono: d.telefono, mensaje: d.mensaje }).catch(() => {});
+  await mailNuevaConsulta({ nombre: d.nombre, email: d.email, telefono: d.telefono, mensaje: d.mensaje }).catch((e) => console.error("[email] consulta:", e));
   return { ok: true };
 }

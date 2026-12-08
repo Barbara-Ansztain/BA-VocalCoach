@@ -10,7 +10,7 @@ const transporte = usuario && process.env.SMTP_PASS
       host: process.env.SMTP_HOST || "smtp.gmail.com",
       port: Number(process.env.SMTP_PORT || 465),
       secure: Number(process.env.SMTP_PORT || 465) === 465,
-      auth: { user: usuario, pass: process.env.SMTP_PASS },
+      auth: { user: usuario, pass: process.env.SMTP_PASS.replace(/\s/g, "") }, // Google la muestra con espacios
     })
   : null;
 const FROM = `"BA - Vocal Coach" <${usuario}>`;
@@ -60,4 +60,19 @@ export async function mailNuevaConsulta(c: { nombre: string; email: string; tele
   if (!to) return;
   await enviar(to, `Nueva consulta de ${c.nombre}`, plantilla("Nueva consulta",
     `<p><strong>${c.nombre}</strong> · ${c.email}${c.telefono ? " · " + c.telefono : ""}</p><p>${c.mensaje ?? ""}</p>`));
+}
+
+/** Manda un mail de prueba a ADMIN_EMAIL y devuelve el error real si falla (para Configuración). */
+export async function probarMail(): Promise<{ ok?: string; error?: string }> {
+  const to = process.env.ADMIN_EMAIL;
+  if (!transporte) return { error: "Faltan SMTP_USER y SMTP_PASS en las variables de entorno." };
+  if (!to) return { error: "Falta ADMIN_EMAIL en las variables de entorno." };
+  try {
+    await transporte.sendMail({ from: FROM, to, subject: "Prueba de BA - Vocal Coach", html: plantilla("¡Funciona!", "<p>Los mails de la app ya salen bien.</p>") });
+    return { ok: `Listo: se mandó un mail de prueba a ${to}.` };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/535|Username and Password not accepted|BadCredentials/i.test(msg)) return { error: "Gmail rechazó el usuario o la contraseña de aplicación. Revisá SMTP_USER y SMTP_PASS." };
+    return { error: `No se pudo mandar: ${msg}` };
+  }
 }

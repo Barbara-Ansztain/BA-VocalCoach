@@ -1,8 +1,12 @@
 import { connection } from "next/server";
+import { CampoHora } from "@/components/CampoHora";
+import { BotonWhatsApp } from "@/components/BotonWhatsApp";
+import { datosClase, datosPago, getMensajesWpp } from "@/lib/whatsapp-datos";
+import { getConfig } from "@/lib/config";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
-import { conceptoPago, fechaHora, formatoPesos, horarioFijo, HORAS_ELEGIBLES, HORAS_FIN, hoyAR, NOMBRE_PLAN, periodoActual, type HorarioFijo, type Plan } from "@/lib/reglas";
+import { conceptoPago, fechaHora, formatoPesos, horarioFijo, hoyAR, msAhora, NOMBRE_PLAN, periodoActual, type HorarioFijo, type Plan } from "@/lib/reglas";
 
 const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 import { FormAccion } from "@/components/FormAccion";
@@ -28,6 +32,12 @@ export default async function Ficha({ params }: PageProps<"/panel/alumnos/[id]">
   const mes = periodoActual();
   const reprogMes = (clases ?? []).filter((c) => ["reprogramada", "cancelada", "perdida"].includes(c.status) && c.cancelled_at?.startsWith(mes)).length;
   const debe = (pagos ?? []).filter((p) => p.status === "pendiente").length;
+  const [mensajesWpp, cfg] = await Promise.all([getMensajesWpp(), getConfig()]);
+  const proxima = [...(clases ?? [])].reverse().find((c) => c.status === "reservada" && Date.parse(c.starts_at) > msAhora());
+  const pendientes = (pagos ?? []).filter((p) => p.status === "pendiente");
+  const cuota = pendientes.find((p) => p.kind === "mensual");
+  const totalDeuda = pendientes.reduce((t, p) => t + p.amount, 0);
+  const datosWpp = { ...datosClase(proxima), ...datosPago(cuota, cfg.diaVencimiento), ...(pendientes.length > 1 ? { deuda: formatoPesos(totalDeuda) } : {}) };
   const admin = createAdminClient();
   const audios = await Promise.all((grabaciones ?? []).map(async (g) => ({ ...g, url: (await admin.storage.from("grabaciones").createSignedUrl(g.file_path, 3600)).data?.signedUrl })));
 
@@ -49,7 +59,7 @@ export default async function Ficha({ params }: PageProps<"/panel/alumnos/[id]">
             )}
           </div>
         </div>
-        {a.phone && <a href={`https://wa.me/549${a.phone.replace(/\D/g, "").replace(/^0/, "")}`} target="_blank" rel="noreferrer" className="btn-secundario">WhatsApp</a>}
+        <BotonWhatsApp telefono={a.phone} nombre={a.full_name} acepta={a.acepta_whatsapp} datos={datosWpp} mensajes={mensajesWpp} />
       </header>
       <section className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-5">
         <div className="tarjeta p-4"><p className="text-[13px]">Plan</p><p className="mt-1 font-bold">{NOMBRE_PLAN[a.plan as Plan]}</p></div>
@@ -81,8 +91,8 @@ export default async function Ficha({ params }: PageProps<"/panel/alumnos/[id]">
               <FormAccion action={agregarHorarioAlumno} className="group grid grid-cols-2 gap-2">
                 <input type="hidden" name="id" value={a.id} />
                 <select name="dia" defaultValue="" aria-label="Día" className="campo"><option value="" disabled>Día</option>{DIAS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select>
-                <select name="hora" defaultValue="" aria-label="Desde" className="campo"><option value="" disabled>Desde</option>{HORAS_ELEGIBLES.map((x) => <option key={x}>{x}</option>)}</select>
-                <select name="hasta" defaultValue="" aria-label="Hasta" className="campo col-span-2"><option value="">Hasta: 1 hora después</option>{HORAS_FIN.map((x) => <option key={x} value={x}>Hasta las {x}</option>)}</select>
+                <label className="etiqueta">Desde<CampoHora name="hora" required /></label>
+                <label className="etiqueta col-span-2">Hasta (vacío = 1 hora)<CampoHora name="hasta" /></label>
                 <label className="col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" name="quincenal" className="size-5 accent-petroleo" /> Cada 15 días</label>
                 <label className="etiqueta col-span-2 hidden group-has-[input[name=quincenal]:checked]:flex">Primera clase<input type="date" name="desde" className="campo" /></label>
                 <button className="btn-secundario col-span-2">＋ Agregar horario</button>
@@ -142,6 +152,7 @@ export default async function Ficha({ params }: PageProps<"/panel/alumnos/[id]">
             <label className="etiqueta">Saldo a favor ($)<input name="credito" inputMode="numeric" defaultValue={a.credito ?? 0} className="campo" /></label>
             <label className="etiqueta sm:col-span-2">Notas<input name="notas" defaultValue={a.notes ?? ""} className="campo" /></label>
             <label className="flex items-center gap-2"><input type="checkbox" name="activo" defaultChecked={a.active} className="size-5 accent-petroleo" /> Alumno activo</label>
+            <label className="flex items-center gap-2"><input type="checkbox" name="acepta_whatsapp" defaultChecked={a.acepta_whatsapp} className="size-5 accent-petroleo" /> Acepta recordatorios por WhatsApp</label>
             <button className="btn-primario sm:col-span-2">Guardar</button>
           </FormAccion>
         </div>

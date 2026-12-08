@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { CampoHora } from "@/components/CampoHora";
 import { createClient } from "@/lib/supabase/server";
-import { horarioFijo, HORAS_ELEGIBLES, HORAS_FIN, hoyAR, NOMBRE_PLAN, type HorarioFijo, type Plan } from "@/lib/reglas";
+import { horarioFijo, hoyAR, NOMBRE_PLAN, type HorarioFijo, type Plan } from "@/lib/reglas";
 import { connection } from "next/server";
 import { FormAccion } from "@/components/FormAccion";
 import { estadoAlumno, PuntoEstado } from "@/components/PuntoEstado";
@@ -40,12 +41,8 @@ export default async function Alumnos() {
               {["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"].map((d, i) => <option key={d} value={i}>{d}</option>)}
             </select>
           </label>
-          <label className="etiqueta">Desde
-            <select name="hora" defaultValue="" className="campo"><option value="">—</option>{HORAS_ELEGIBLES.map((h) => <option key={h}>{h}</option>)}</select>
-          </label>
-          <label className="etiqueta">Hasta
-            <select name="hasta" defaultValue="" className="campo"><option value="">1 hora después</option>{HORAS_FIN.map((h) => <option key={h}>{h}</option>)}</select>
-          </label>
+          <label className="etiqueta">Desde<CampoHora name="hora" /></label>
+          <label className="etiqueta">Hasta (vacío = 1 hora)<CampoHora name="hasta" /></label>
           <p className="text-xs sm:col-span-2 lg:col-span-2">No necesita usar la app. Si querés que entre, después le mandás la invitación desde su ficha. Los que escriben por la página llegan a <Link href="/panel/consultas" className="font-bold">Consultas</Link>.</p>
           <button className="btn-primario">Agregar</button>
         </FormAccion>

@@ -8,6 +8,7 @@ import { horariosLibres } from "@/lib/agenda";
 import { avisoATiempo, conceptoPago, DURACION_CLASE_MIN, NOMBRE_PLAN, recargoCuota } from "@/lib/reglas";
 import { getConfig, getPrecios } from "@/lib/config";
 import { borrarReunionZoom, crearReunionZoom } from "@/lib/zoom";
+import { asegurarReunion } from "@/lib/zoom-bot";
 import { mailClaseAgendada } from "@/lib/email";
 import { crearPreferencia } from "@/lib/mercadopago";
 
@@ -15,21 +16,21 @@ const CUPO_MENSUAL = { mensual_2: 2, mensual_4: 4 } as const;
 
 export type Resultado = { error?: string; ok?: string };
 
-async function crearClase(alumno: Awaited<ReturnType<typeof requireAlumno>>, inicio: string, reprogramadaDe?: string, duracion?: number) {
+async function crearClase(alumno: Awaited<ReturnType<typeof requireAlumno>>, inicio: string, reprogramadaDe?: string, duracion?: number, reunion?: { id: string | null; url: string | null }) {
   const db = createAdminClient();
   // Duración: la de la clase que se reprograma, o la de su horario fijo (ej. 1 h 30), o 1 hora
   const minutos = duracion ?? (await db.from("student_slots").select("duration_min").eq("student_id", alumno.id).order("duration_min", { ascending: false }).limit(1).maybeSingle()).data?.duration_min ?? DURACION_CLASE_MIN;
   let zoom: { id: string; joinUrl: string } | null = null;
   if (alumno.modality === "online") {
-    zoom = await crearReunionZoom({ tema: `Clase de canto · ${alumno.full_name}`, inicio: new Date(inicio), duracionMin: minutos })
-      .catch((e) => { console.error(e); return null; });
+    // Si viene de reprogramar, se mueve la misma reunión (el link no cambia)
+    zoom = await asegurarReunion({ id: "", starts_at: inicio, duration_min: minutos, zoom_meeting_id: reunion?.id ?? null, zoom_join_url: reunion?.url ?? null, profiles: { full_name: alumno.full_name } });
   }
   const { data: clase, error } = await db.from("lessons").insert({
     student_id: alumno.id, starts_at: inicio, modality: alumno.modality, duration_min: minutos,
     zoom_join_url: zoom?.joinUrl ?? null, zoom_meeting_id: zoom?.id ?? null, rescheduled_from: reprogramadaDe ?? null,
   }).select().single();
   if (error) {
-    if (zoom) await borrarReunionZoom(zoom.id);
+    if (zoom && zoom.id !== reunion?.id) await borrarReunionZoom(zoom.id);
     return { error: "Ese horario se acaba de ocupar. Elegí otro." as const };
   }
   await mailClaseAgendada({
@@ -89,7 +90,10 @@ export async function cancelar(form: FormData) {
   const aTiempo = avisoATiempo(clase.starts_at, await getConfig());
   await db.from("lessons").update({ status: aTiempo ? "cancelada" : "perdida", cancelled_at: new Date().toISOString() }).eq("id", clase.id);
   if (aTiempo) {
-    if (clase.zoom_meeting_id) await borrarReunionZoom(clase.zoom_meeting_id).catch(() => {});
+    if (clase.zoom_meeting_id) {
+      await borrarReunionZoom(clase.zoom_meeting_id).catch(() => {});
+      await db.from("lessons").update({ zoom_meeting_id: null, zoom_join_url: null }).eq("id", clase.id);
+    }
     // Clase suelta cancelada a tiempo: no se cobra.
     await db.from("payments").update({ status: "anulado" }).eq("lesson_id", clase.id).eq("status", "pendiente");
   }
@@ -106,13 +110,14 @@ export async function reprogramar(_: Resultado, form: FormData): Promise<Resulta
   if (!(await validarHorario(inicio))) return { error: "Ese horario ya no está disponible." };
 
   const db = createAdminClient();
-  await db.from("lessons").update({ status: "reprogramada", cancelled_at: new Date().toISOString() }).eq("id", clase.id);
-  const r = await crearClase(alumno, inicio, clase.id, clase.duration_min);
+  // La reunión de Zoom pasa a la clase nueva: se la saca a la vieja para que el bot no la borre
+  await db.from("lessons").update({ status: "reprogramada", cancelled_at: new Date().toISOString(), zoom_meeting_id: null, zoom_join_url: null }).eq("id", clase.id);
+  const r = await crearClase(alumno, inicio, clase.id, clase.duration_min, { id: clase.zoom_meeting_id, url: clase.zoom_join_url });
   if ("error" in r) {
-    await db.from("lessons").update({ status: "reservada", cancelled_at: null }).eq("id", clase.id);
+    await db.from("lessons").update({ status: "reservada", cancelled_at: null, zoom_meeting_id: clase.zoom_meeting_id, zoom_join_url: clase.zoom_join_url }).eq("id", clase.id);
+    if (clase.zoom_meeting_id) await asegurarReunion(clase);
     return { error: r.error };
   }
-  if (clase.zoom_meeting_id) await borrarReunionZoom(clase.zoom_meeting_id).catch(() => {});
   await db.from("payments").update({ lesson_id: r.clase.id }).eq("lesson_id", clase.id);
   revalidatePath("/alumno");
   redirect("/alumno?reprogramada=1");

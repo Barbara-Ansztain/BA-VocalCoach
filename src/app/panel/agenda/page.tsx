@@ -1,8 +1,9 @@
 import { connection } from "next/server";
+import { CampoHora } from "@/components/CampoHora";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { diaSemana, sumarDias, type Disponibilidad } from "@/lib/agenda";
-import { hora, HORAS_ELEGIBLES, HORAS_FIN, hoyAR, msAhora, OFFSET, sumarMinutos } from "@/lib/reglas";
+import { hora, hoyAR, msAhora, OFFSET, sumarMinutos } from "@/lib/reglas";
 import { FormAccion } from "@/components/FormAccion";
 import { bloquearHorario, crearClase, desbloquear, generarClasesBoton } from "@/app/actions/admin";
 
@@ -310,15 +311,8 @@ export default async function Agenda({ searchParams }: PageProps<"/panel/agenda"
             <p className="text-xs sm:col-span-2">No hace falta que use la app: vos le manejás las clases y los pagos. Si más adelante querés, le mandás la invitación desde su ficha.</p>
           </fieldset>
           <label className="etiqueta sm:col-span-2">Fecha<input type="date" name="fecha" required defaultValue={fecha} className="campo" /></label>
-          <label className="etiqueta">Desde
-            <select name="hora" required defaultValue={horaElegida} className="campo">
-              <option value="" disabled>Elegí la hora</option>
-              {HORAS_ELEGIBLES.map((h) => <option key={h}>{h}</option>)}
-            </select>
-          </label>
-          <label className="etiqueta">Hasta
-            <select name="hasta" defaultValue="" className="campo"><option value="">1 hora después</option>{HORAS_FIN.map((h) => <option key={h}>{h}</option>)}</select>
-          </label>
+          <label className="etiqueta">Desde<CampoHora name="hora" required defaultValue={horaElegida || undefined} /></label>
+          <label className="etiqueta">Hasta (vacío = 1 hora)<CampoHora name="hasta" /></label>
           <button className="btn-primario sm:col-span-2">Crear clase</button>
         </FormAccion>
         <FormAccion action={bloquearHorario} className="tarjeta grid gap-3 sm:grid-cols-2">
@@ -326,12 +320,8 @@ export default async function Agenda({ searchParams }: PageProps<"/panel/agenda"
           <p className="text-sm sm:col-span-2">Nadie puede reservar en ese rango. Sin horas, se bloquea el día entero.</p>
           <label className="etiqueta">Desde el día<input type="date" name="desde" required defaultValue={fecha} className="campo" /></label>
           <label className="etiqueta">Hasta el día (opcional)<input type="date" name="hasta" className="campo" /></label>
-          <label className="etiqueta">Desde la hora (opcional)
-            <select name="hora_desde" defaultValue="" className="campo"><option value="">Todo el día</option>{HORAS_ELEGIBLES.map((h) => <option key={h}>{h}</option>)}</select>
-          </label>
-          <label className="etiqueta">Hasta la hora (opcional)
-            <select name="hora_hasta" defaultValue="" className="campo"><option value="">Fin del día</option>{HORAS_ELEGIBLES.map((h) => <option key={h}>{h}</option>)}</select>
-          </label>
+          <label className="etiqueta">Desde la hora (vacío = todo el día)<CampoHora name="hora_desde" /></label>
+          <label className="etiqueta">Hasta la hora (vacío = fin del día)<CampoHora name="hora_hasta" /></label>
           <label className="etiqueta sm:col-span-2">Motivo<input name="motivo" className="campo" /></label>
           <button className="btn-secundario sm:col-span-2">Bloquear</button>
           {(bloqueos ?? []).length > 0 && (

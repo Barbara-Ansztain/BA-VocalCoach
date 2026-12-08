@@ -1,8 +1,11 @@
 import { connection } from "next/server";
+import { CampoHora } from "@/components/CampoHora";
+import { BotonWhatsApp } from "@/components/BotonWhatsApp";
+import { datosClase, getMensajesWpp } from "@/lib/whatsapp-datos";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { fechaHora, hora, HORAS_ELEGIBLES, HORAS_FIN, hoyAR, sumarMinutos } from "@/lib/reglas";
+import { fechaHora, hora, hoyAR, sumarMinutos } from "@/lib/reglas";
 import { FormAccion } from "@/components/FormAccion";
 import { Estado } from "@/components/Estado";
 import { cambiarModalidad, cancelarClaseAdmin, etiquetarClase, marcarClase, moverClase, restaurarClase } from "@/app/actions/admin";
@@ -14,10 +17,11 @@ export default async function Clase({ params }: PageProps<"/panel/clases/[id]">)
   await connection();
   const { id } = await params;
   const supabase = await createClient();
-  const { data: c } = await supabase.from("lessons").select("*, profiles(id, full_name, email, phone, plan)").eq("id", id).single();
+  const { data: c } = await supabase.from("lessons").select("*, profiles(id, full_name, email, phone, plan, acepta_whatsapp)").eq("id", id).single();
   if (!c) notFound();
   const fecha = hoyAR(new Date(c.starts_at));
   const activa = c.status === "reservada" || c.status === "asistio";
+  const mensajesWpp = await getMensajesWpp();
 
   return (
     <>
@@ -34,7 +38,11 @@ export default async function Clase({ params }: PageProps<"/panel/clases/[id]">)
             {c.nota && <span className="chip bg-[#FBE3C8]">{c.nota}</span>}
           </p>
         </div>
-        {c.zoom_join_url && <a href={c.zoom_join_url} target="_blank" rel="noreferrer" className="btn-primario">Abrir Zoom</a>}
+        <div className="flex flex-wrap items-center gap-2">
+          {c.profiles && <BotonWhatsApp telefono={c.profiles.phone} nombre={c.profiles.full_name} acepta={c.profiles.acepta_whatsapp} datos={datosClase(c)} mensajes={mensajesWpp}
+            preferido={c.status === "cancelada" ? "Clase cancelada" : c.modality === "online" ? "Clase online (con link)" : "Recordatorio de clase"} />}
+          {c.zoom_meeting_id && <a href={`/panel/clases/${c.id}/zoom`} target="_blank" rel="noreferrer" className="btn-primario">Abrir Zoom</a>}
+        </div>
       </header>
 
       {activa ? (
@@ -43,16 +51,8 @@ export default async function Clase({ params }: PageProps<"/panel/clases/[id]">)
             <h2 className="font-serif text-2xl sm:col-span-2">Cambiar día, hora o duración</h2>
             <input type="hidden" name="id" value={c.id} />
             <label className="etiqueta">Día<input type="date" name="fecha" required defaultValue={fecha} className="campo" /></label>
-            <label className="etiqueta">Desde
-              <select name="hora" required defaultValue={hora(c.starts_at)} className="campo">
-                {[...new Set([hora(c.starts_at), ...HORAS_ELEGIBLES])].sort().map((h) => <option key={h}>{h}</option>)}
-              </select>
-            </label>
-            <label className="etiqueta sm:col-span-2">Hasta
-              <select name="hasta" defaultValue={sumarMinutos(hora(c.starts_at), c.duration_min)} className="campo">
-                {[...new Set([sumarMinutos(hora(c.starts_at), c.duration_min), ...HORAS_FIN])].sort().map((h) => <option key={h}>{h}</option>)}
-              </select>
-            </label>
+            <label className="etiqueta">Desde<CampoHora name="hora" required defaultValue={hora(c.starts_at)} /></label>
+            <label className="etiqueta sm:col-span-2">Hasta<CampoHora name="hasta" defaultValue={sumarMinutos(hora(c.starts_at), c.duration_min)} /></label>
             <label className="etiqueta sm:col-span-2">Motivo (opcional)<input name="motivo" placeholder="Ej. Recupera la del feriado" className="campo" /></label>
             {c.profiles?.email && <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="avisar" defaultChecked className="size-5 accent-petroleo" /> Avisarle por mail</label>}
             <button className="btn-primario sm:col-span-2">Mover clase</button>

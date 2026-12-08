@@ -5,22 +5,31 @@ import { conceptoPago, formatoPesos, hora, hoyAR, OFFSET, periodoActual, recargo
 import { Estado } from "@/components/Estado";
 import { Recordatorios } from "@/components/Recordatorios";
 import { getConfig } from "@/lib/config";
+import { getPerfil } from "@/lib/auth";
+import { sumarDias } from "@/lib/agenda";
+import { BotonWhatsApp } from "@/components/BotonWhatsApp";
+import { datosClase, getMensajesWpp } from "@/lib/whatsapp-datos";
 
 export default async function Hoy() {
   await connection(); // la hora actual se calcula en cada visita
   const supabase = await createClient();
-  const cfg = await getConfig();
+  const [cfg, perfil, mensajesWpp] = await Promise.all([getConfig(), getPerfil(), getMensajesWpp()]);
   const hoy = hoyAR();
+  const manana = sumarDias(hoy, 1);
   const mes = periodoActual();
-  const [{ data: clases }, { data: pagos }, { data: consultas }, { data: recordatorios }, { data: alumnos }, { data: cobrados }] = await Promise.all([
-    supabase.from("lessons").select("*, profiles(full_name, plan)").gte("starts_at", `${hoy}T00:00:00${OFFSET}`).lte("starts_at", `${hoy}T23:59:59${OFFSET}`)
+  const [{ data: clases }, { data: pagos }, { data: consultas }, { data: recordatorios }, { data: alumnos }, { data: cobrados }, { data: deManana }] = await Promise.all([
+    supabase.from("lessons").select("*, profiles(full_name, plan, phone, acepta_whatsapp)").gte("starts_at", `${hoy}T00:00:00${OFFSET}`).lte("starts_at", `${hoy}T23:59:59${OFFSET}`)
       .in("status", ["reservada", "asistio", "perdida"]).order("starts_at"),
     supabase.from("payments").select("*, profiles(full_name)").in("status", ["pendiente", "en_revision"]).order("status").limit(6),
     supabase.from("consultations").select("*").eq("status", "nueva").order("created_at", { ascending: false }).limit(3),
     supabase.from("recordatorios").select("*, profiles(full_name)").eq("hecho", false).order("fecha", { nullsFirst: false }).order("created_at"),
     supabase.from("profiles").select("id, full_name").eq("role", "alumno").eq("active", true).order("full_name"),
     supabase.from("payments").select("amount, surcharge").eq("status", "pagado").gte("paid_at", `${mes}-01T00:00:00${OFFSET}`),
+    supabase.from("lessons").select("id, starts_at, modality, zoom_join_url, profiles(full_name, phone, acepta_whatsapp)").eq("status", "reservada")
+      .gte("starts_at", `${manana}T00:00:00${OFFSET}`).lte("starts_at", `${manana}T23:59:59${OFFSET}`).order("starts_at"),
   ]);
+  type ClaseManana = { id: string; starts_at: string; modality: string; zoom_join_url: string | null; profiles: { full_name: string; phone: string | null; acepta_whatsapp: boolean } | null };
+  const recordarManana = ((deManana ?? []) as unknown as ClaseManana[]).filter((c) => c.profiles?.acepta_whatsapp !== false);
   const ingresos = (cobrados ?? []).reduce((t, p) => t + p.amount + p.surcharge, 0);
   const titulo = new Intl.DateTimeFormat("es-AR", { timeZone: ZONA, weekday: "long", day: "numeric", month: "long" }).format(new Date());
 
@@ -29,7 +38,7 @@ export default async function Hoy() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm uppercase tracking-wide">{titulo}</p>
-          <h1 className="font-serif font-normal text-3xl leading-tight sm:text-4xl lg:text-5xl mt-1">Hola, Barbi</h1>
+          <h1 className="font-serif font-normal text-3xl leading-tight sm:text-4xl lg:text-5xl mt-1">Hola, {perfil?.full_name.split(" ")[0] || "Barbi"}</h1>
         </div>
         <Link data-tour="nueva-clase" href="/panel/agenda#nueva" className="btn-primario">+ Nueva clase</Link>
       </header>
@@ -47,7 +56,8 @@ export default async function Hoy() {
           <h2 className="font-serif font-normal text-2xl leading-tight sm:text-[28px]">Agenda de hoy</h2>
           {!clases?.length && <p>Hoy no tenés clases.</p>}
           {clases?.map((c) => (
-            <Link key={c.id} href={`/panel/clases/${c.id}`} className="flex items-center gap-4 rounded-2xl bg-crema px-4 py-3 text-ciruela hover:bg-arena">
+            <div key={c.id} className="flex items-center gap-2 rounded-2xl bg-crema pr-2 text-ciruela hover:bg-arena">
+            <Link href={`/panel/clases/${c.id}`} className="flex min-w-0 flex-1 items-center gap-4 px-4 py-3">
               <span className="w-14 shrink-0 text-lg font-bold">{hora(c.starts_at)}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-bold">{c.profiles?.full_name}</span>
@@ -57,9 +67,33 @@ export default async function Hoy() {
               {c.status !== "reservada" && <span className="hidden sm:block"><Estado valor={c.status} /></span>}
               <span aria-hidden="true" className="text-xl text-ciruela/40">›</span>
             </Link>
+            {c.status === "reservada" && c.profiles?.phone && (
+              <BotonWhatsApp texto="" telefono={c.profiles.phone} nombre={c.profiles.full_name} acepta={c.profiles.acepta_whatsapp}
+                datos={datosClase(c)} mensajes={mensajesWpp} preferido={c.modality === "online" ? "Clase online (con link)" : "Recordatorio de clase"}
+                className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#25D366] text-white hover:bg-[#1ebe5b]" />
+            )}
+            {c.zoom_meeting_id && c.status === "reservada" && (
+              <a href={`/panel/clases/${c.id}/zoom`} target="_blank" rel="noreferrer" className="shrink-0 rounded-full bg-petroleo px-3 py-1.5 text-sm font-bold text-white hover:bg-[#1f5654]">Zoom</a>
+            )}
+            </div>
           ))}
           <p className="text-[13px]">Tocá una clase para marcar asistencia, moverla o cancelarla.</p>
         </section>
+        {recordarManana.length > 0 && (
+          <section className="tarjeta flex flex-col gap-3">
+            <h2 className="font-serif font-normal text-2xl leading-tight sm:text-[28px]">Recordatorios para mañana</h2>
+            <p className="text-sm">Mandales el recordatorio de su clase por WhatsApp: se abre el chat con el mensaje listo.</p>
+            {recordarManana.map((c) => (
+              <div key={c.id} className="flex items-center justify-between gap-3 border-t border-arena pt-3">
+                <span className="min-w-0"><strong className="mr-2">{hora(c.starts_at)}</strong><span className="truncate">{c.profiles?.full_name}</span></span>
+                {c.profiles?.phone
+                  ? <BotonWhatsApp texto="Recordar" telefono={c.profiles.phone} nombre={c.profiles.full_name} datos={datosClase(c)} mensajes={mensajesWpp}
+                      preferido={c.modality === "online" ? "Clase online (con link)" : "Recordatorio de clase"} />
+                  : <span className="text-xs text-ciruela/60">Sin WhatsApp</span>}
+              </div>
+            ))}
+          </section>
+        )}
         <Recordatorios items={recordatorios ?? []} alumnos={alumnos ?? []} />
         </div>
         <div className="flex flex-[1_1_280px] flex-col gap-6">

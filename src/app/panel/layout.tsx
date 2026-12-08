@@ -12,7 +12,7 @@ import { MenuDesplegable } from "@/components/MenuDesplegable";
 
 const LINKS = [
   ["/panel", "Hoy"], ["/panel/agenda", "Agenda"], ["/panel/alumnos", "Alumnos"], ["/panel/consultas", "Consultas"],
-  ["/panel/pagos", "Pagos"], ["/panel/material", "Material"], ["/panel/configuracion", "Configuración"],
+  ["/panel/pagos", "Pagos"], ["/panel/material", "Material"], ["/panel/configuracion", "Configuración"], ["/panel/ayuda", "Ayuda"],
 ];
 
 export default function LayoutPanel({ children }: LayoutProps<"/panel">) {

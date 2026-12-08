@@ -1,4 +1,6 @@
 import { connection } from "next/server";
+import { BotonWhatsApp } from "@/components/BotonWhatsApp";
+import { datosPago, getMensajesWpp } from "@/lib/whatsapp-datos";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { conceptoPago, formatoPesos, OFFSET, periodoActual, recargoCuota } from "@/lib/reglas";
 import { FormAccion } from "@/components/FormAccion";
@@ -15,8 +17,8 @@ export default async function Pagos({ searchParams }: PageProps<"/panel/pagos">)
   const mes = periodoActual();
   const mesSiguiente = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 1)).toISOString().slice(0, 7);
   const supabase = await createClient();
-  const cfg = await getConfig();
-  let q = supabase.from("payments").select("*, profiles(full_name, plan)").neq("status", "anulado").order("created_at", { ascending: false }).limit(80);
+  const [cfg, mensajesWpp] = await Promise.all([getConfig(), getMensajesWpp()]);
+  let q = supabase.from("payments").select("*, profiles(full_name, plan, phone, acepta_whatsapp)").neq("status", "anulado").order("created_at", { ascending: false }).limit(80);
   if (filtro === "pendientes") q = q.in("status", ["pendiente", "en_revision"]);
   if (filtro === "mensual" || filtro === "suelta" || filtro === "extra") q = q.eq("kind", filtro);
   const [{ data: pagos }, { data: delMes }, { data: alumnos }] = await Promise.all([
@@ -112,20 +114,26 @@ export default async function Pagos({ searchParams }: PageProps<"/panel/pagos">)
         {lista.length === 0 && <p className="p-4 text-center">No hay pagos para mostrar. Generá las cuotas del mes con el botón de arriba.</p>}
         {lista.map((p) => (
           <div key={p.id} className="grid grid-cols-2 items-center gap-x-3 gap-y-1.5 border-t border-arena p-3 first:border-t-0 md:grid-cols-[1.2fr_1.4fr_1fr_1fr_0.9fr_1.4fr] md:first:border-t">
-            <span className="font-bold">{p.profiles?.full_name}</span>
-            <span className="justify-self-end md:justify-self-auto"><Estado valor={p.status} /></span>
-            <span className="text-sm md:order-none">{conceptoPago(p)}</span>
-            <span className="justify-self-end whitespace-nowrap font-bold md:justify-self-auto md:font-normal">
+            <span className="font-bold md:order-1">{p.profiles?.full_name}</span>
+            <span className="justify-self-end md:order-4 md:justify-self-auto"><Estado valor={p.status} /></span>
+            <span className="text-sm md:order-2">{conceptoPago(p)}</span>
+            <span className="justify-self-end whitespace-nowrap font-bold md:order-3 md:justify-self-auto md:font-normal">
               {formatoPesos(total(p))}{total(p) > p.amount && <span className="block text-xs font-normal">incluye recargo</span>}
             </span>
-            <span className="text-sm text-ciruela/80">{p.method ?? "—"}</span>
-            <div className="col-span-2 flex flex-wrap items-center gap-3 md:col-span-1 md:justify-end">
+            <span className="text-sm text-ciruela/80 md:order-5">{p.method ?? "—"}</span>
+            <div className="col-span-2 flex flex-wrap items-center gap-3 md:order-6 md:col-span-1 md:justify-end">
               {p.comprobante && <a href={p.comprobante} target="_blank" rel="noreferrer" className="text-sm font-bold">Ver comprobante</a>}
               {p.status === "en_revision" && (
                 <>
                   <form action={confirmarPago}><input type="hidden" name="id" value={p.id} /><button className="btn-primario px-3 py-2 text-[13px]">Confirmar</button></form>
                   <form action={rechazarComprobante}><input type="hidden" name="id" value={p.id} /><button className="py-2 text-[13px] underline">Rechazar</button></form>
                 </>
+              )}
+              {p.status === "pendiente" && p.profiles?.phone && (
+                <BotonWhatsApp texto="" telefono={p.profiles.phone} nombre={p.profiles.full_name} acepta={p.profiles.acepta_whatsapp}
+                  datos={{ ...datosPago({ amount: total(p), period: p.period }, cfg.diaVencimiento) }} mensajes={mensajesWpp}
+                  preferido={p.kind === "mensual" && p.period === periodoActual() ? "Cuota del mes" : "Pago pendiente"}
+                  className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#25D366] text-white hover:bg-[#1ebe5b]" />
               )}
               {p.status === "pendiente" && (
                 <form action={confirmarPago} className="flex flex-wrap gap-3">

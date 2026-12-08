@@ -7,10 +7,11 @@ import { createAdminClient, createClient } from "@/lib/supabase/server";
 /** Cliente con los permisos de la profe logueada: las reglas de Supabase lo limitan a sus propios datos.
  *  (createAdminClient queda solo para invitar cuentas, archivos y generar clases.) */
 const dbProfe = () => createClient();
-import { duracionEntre, sumarMinutos, DURACION_CLASE_MIN, hora, hoyAR, OFFSET, periodoActual, recargoCuota, type Plan } from "@/lib/reglas";
+import { duracionEntre, errorHasta, sumarMinutos, hora, hoyAR, OFFSET, periodoActual, recargoCuota, type Plan } from "@/lib/reglas";
 import { getConfig, getPrecios } from "@/lib/config";
-import { borrarReunionZoom, crearReunionZoom } from "@/lib/zoom";
-import { mailClaseAgendada } from "@/lib/email";
+import { borrarReunionZoom, crearReunionZoom, probarZoom } from "@/lib/zoom";
+import { asegurarReunion, sincronizarZoom } from "@/lib/zoom-bot";
+import { mailClaseAgendada, probarMail } from "@/lib/email";
 import { sumarDias } from "@/lib/agenda";
 
 type Resultado = { error?: string; ok?: string };
@@ -43,6 +44,8 @@ export async function crearClase(_: Resultado, form: FormData): Promise<Resultad
   await requireAdmin();
   const db = await dbProfe();
   const fecha = s(form, "fecha"), hora = s(form, "hora");
+  const malHasta = errorHasta(hora, s(form, "hasta"));
+  if (malHasta) return { error: malHasta };
   const duracion = duracionEntre(hora, s(form, "hasta"));
   const inicio = `${fecha}T${hora}:00${OFFSET}`;
   if (!fecha || !hora || Number.isNaN(Date.parse(inicio))) return { error: "Revisá la fecha y la hora." };
@@ -72,6 +75,8 @@ export async function crearClase(_: Resultado, form: FormData): Promise<Resultad
 export async function agregarAlumno(_: Resultado, form: FormData): Promise<Resultado> {
   await requireAdmin();
   const dia = s(form, "dia"), hora = s(form, "hora");
+  const malHasta = errorHasta(hora, s(form, "hasta"));
+  if (malHasta) return { error: malHasta };
   const r = await insertarAlumno(form, dia !== "" && hora ? { dia: Number(dia), hora, duracion: duracionEntre(hora, s(form, "hasta")) } : undefined);
   if ("error" in r) return { error: r.error };
   revalidatePath("/panel", "layout");
@@ -188,7 +193,7 @@ export async function guardarAlumno(_: Resultado, form: FormData): Promise<Resul
   const { error } = await (await dbProfe()).from("profiles").update({
     full_name: s(form, "nombre"), email: s(form, "email").toLowerCase() || null, phone: s(form, "telefono") || null,
     plan: s(form, "plan"), modality: s(form, "modalidad"),
-    notes: s(form, "notas") || null, active: form.get("activo") === "on",
+    notes: s(form, "notas") || null, active: form.get("activo") === "on", acepta_whatsapp: form.get("acepta_whatsapp") === "on",
     pagador: s(form, "pagador") || null, credito: Number(s(form, "credito").replace(/\D/g, "")) || 0,
   }).eq("id", s(form, "id"));
   revalidatePath("/panel", "layout");
@@ -197,21 +202,15 @@ export async function guardarAlumno(_: Resultado, form: FormData): Promise<Resul
 
 /** Crea las clases de horario fijo de las próximas 6 semanas (y los links de Zoom de las online). */
 export async function generarClases(): Promise<Resultado> {
-  await requireAdmin();
-  const db = await dbProfe();
+  const yo = await requireAdmin();
   const desde = hoyAR();
   const hasta = new Date(Date.parse(desde) + 42 * 86_400_000).toISOString().slice(0, 10);
   const { data: n, error } = await createAdminClient().rpc("generate_lessons", { p_from: desde, p_to: hasta });
   if (error) return { error: "No se pudieron generar las clases." };
-  const { data: online } = await db.from("lessons").select("id, starts_at, profiles(full_name)")
-    .eq("modality", "online").eq("status", "reservada").is("zoom_join_url", null).gte("starts_at", desde);
-  for (const c of online ?? []) {
-    const nombre = (c.profiles as unknown as { full_name: string } | null)?.full_name ?? "";
-    const z = await crearReunionZoom({ tema: `Clase de canto · ${nombre}`, inicio: new Date(c.starts_at), duracionMin: DURACION_CLASE_MIN }).catch(() => null);
-    if (z) await db.from("lessons").update({ zoom_join_url: z.joinUrl, zoom_meeting_id: z.id }).eq("id", c.id);
-  }
+  const { creadas } = await sincronizarZoom({ profe: yo.profe_id ?? undefined, dias: 42 }).catch(() => ({ creadas: 0 }));
   revalidatePath("/panel", "layout");
-  return { ok: n ? `Se crearon ${n} clases hasta el ${hasta.slice(8)}/${hasta.slice(5, 7)}.` : "Las clases ya estaban generadas." };
+  const zoom = creadas ? ` Se crearon ${creadas} reuniones de Zoom.` : "";
+  return { ok: (n ? `Se crearon ${n} clases hasta el ${hasta.slice(8)}/${hasta.slice(5, 7)}.` : "Las clases ya estaban generadas.") + zoom };
 }
 
 export async function generarClasesBoton(): Promise<Resultado> {
@@ -426,6 +425,8 @@ export async function agregarHorarioAlumno(_: Resultado, form: FormData): Promis
   const quincenal = form.get("quincenal") === "on";
   const dia = s(form, "dia"), hora = s(form, "hora");
   if (dia === "" || !hora) return { error: "Elegí día y hora." };
+  const malHasta = errorHasta(hora, s(form, "hasta"));
+  if (malHasta) return { error: malHasta };
   const db = await dbProfe();
   const { error } = await db.from("student_slots").insert({
     student_id: s(form, "id"), weekday: Number(dia), start_time: hora, biweekly: quincenal, biweekly_anchor: quincenal ? s(form, "desde") || hoyAR() : null,
@@ -529,13 +530,11 @@ export async function cambiarModalidad(form: FormData) {
   const { data: c } = await db.from("lessons").select("*, profiles(full_name, email)").eq("id", s(form, "id")).single();
   if (!c) return;
   const online = c.modality !== "online";
-  let zoom: { id: string; joinUrl: string } | null = null;
-  if (online && !c.zoom_join_url) {
-    zoom = await crearReunionZoom({ tema: `Clase de canto · ${c.profiles?.full_name ?? ""}`, inicio: new Date(c.starts_at), duracionMin: c.duration_min }).catch(() => null);
-  }
+  const zoom = online ? await asegurarReunion(c) : null;
+  if (!online && c.zoom_meeting_id) await borrarReunionZoom(c.zoom_meeting_id).catch(() => {});
   await db.from("lessons").update({
     modality: online ? "online" : "presencial",
-    ...(zoom ? { zoom_join_url: zoom.joinUrl, zoom_meeting_id: zoom.id } : {}),
+    ...(online ? (zoom ? { zoom_join_url: zoom.joinUrl, zoom_meeting_id: zoom.id } : {}) : { zoom_join_url: null, zoom_meeting_id: null }),
     nota: online ? (c.nota || "Virtual") : c.nota === "Virtual" ? null : c.nota,
   }).eq("id", c.id);
   revalidatePath("/panel", "layout");
@@ -548,23 +547,28 @@ export async function moverClase(_: Resultado, form: FormData): Promise<Resultad
   const { data: c } = await db.from("lessons").select("*, profiles(full_name, email)").eq("id", s(form, "id")).single();
   if (!c) return { error: "No encontramos la clase." };
   const fecha = s(form, "fecha"), horaNueva = s(form, "hora");
+  const malHasta = errorHasta(horaNueva, s(form, "hasta"));
+  if (malHasta) return { error: malHasta };
   const duracion = duracionEntre(horaNueva, s(form, "hasta"));
   const inicio = `${fecha}T${horaNueva}:00${OFFSET}`;
   if (!fecha || !horaNueva || Number.isNaN(Date.parse(inicio))) return { error: "Elegí día y hora." };
   const mismoHorario = Date.parse(inicio) === Date.parse(c.starts_at);
   if (mismoHorario && duracion === c.duration_min) return { error: "No cambiaste nada." };
   const antes = `${hoyAR(new Date(c.starts_at)).slice(8)}/${hoyAR(new Date(c.starts_at)).slice(5, 7)} ${hora(c.starts_at)}`;
-  let zoom: { id: string; joinUrl: string } | null = null;
-  if (c.modality === "online") {
-    zoom = await crearReunionZoom({ tema: `Clase de canto · ${c.profiles?.full_name ?? ""}`, inicio: new Date(inicio), duracionMin: duracion }).catch(() => null);
-  }
+  // Online: se mueve la misma reunión de Zoom (el link no cambia); si no tenía, se crea
+  const zoom = c.modality === "online"
+    ? await asegurarReunion({ ...c, starts_at: inicio, duration_min: duracion })
+    : null;
   const { error } = await db.from("lessons").update({
     starts_at: inicio, duration_min: duracion, status: "reservada",
     ...(mismoHorario ? {} : { origen: "reprogramada", nota: s(form, "motivo") || `Movida desde el ${antes}` }),
     ...(zoom ? { zoom_join_url: zoom.joinUrl, zoom_meeting_id: zoom.id } : {}),
   }).eq("id", c.id);
-  if (error) return { error: "Ese horario ya está ocupado por otra clase." };
-  if (zoom && c.zoom_meeting_id) await borrarReunionZoom(c.zoom_meeting_id).catch(() => {});
+  if (error) {
+    // No se pudo mover: la reunión vuelve a su horario original
+    if (zoom && c.zoom_meeting_id === zoom.id) await asegurarReunion(c);
+    return { error: "Ese horario ya está ocupado por otra clase." };
+  }
   if (c.profiles?.email && form.get("avisar") === "on") {
     await mailClaseAgendada({ to: c.profiles.email, nombre: c.profiles.full_name.split(" ")[0], inicio, modalidad: c.modality, zoomUrl: zoom?.joinUrl ?? c.zoom_join_url, reprogramada: true }).catch(console.error);
   }
@@ -582,13 +586,56 @@ export async function cancelarClaseAdmin(_: Resultado, form: FormData): Promise<
   const perdida = s(form, "tipo") === "perdida";
   await db.from("lessons").update({ status: perdida ? "perdida" : "cancelada", cancelled_at: new Date().toISOString(), nota: motivo }).eq("id", c.id);
   if (!perdida) await db.from("payments").update({ status: "anulado" }).eq("lesson_id", c.id).eq("status", "pendiente");
-  if (c.zoom_meeting_id && !perdida) await borrarReunionZoom(c.zoom_meeting_id).catch(() => {});
+  if (c.zoom_meeting_id && !perdida) {
+    await borrarReunionZoom(c.zoom_meeting_id).catch(() => {});
+    await db.from("lessons").update({ zoom_join_url: null, zoom_meeting_id: null }).eq("id", c.id);
+  }
   revalidatePath("/panel", "layout");
   return { ok: perdida ? "Marcada como perdida (se cobra igual)." : "Clase cancelada. El horario quedó libre." };
 }
 
 export async function restaurarClase(form: FormData) {
-  await requireAdmin();
+  const yo = await requireAdmin();
   const { error } = await (await dbProfe()).from("lessons").update({ status: "reservada", cancelled_at: null }).eq("id", s(form, "id"));
-  if (!error) revalidatePath("/panel", "layout");
+  if (!error) {
+    await sincronizarZoom({ profe: yo.profe_id ?? undefined }).catch(console.error);
+    revalidatePath("/panel", "layout");
+  }
+}
+
+export async function mandarMailPrueba(): Promise<Resultado> {
+  await requireAdmin();
+  return probarMail();
+}
+
+export async function mandarZoomPrueba(): Promise<Resultado> {
+  await requireAdmin();
+  return probarZoom();
+}
+
+// ───────── Mensajes de WhatsApp ya escritos
+export async function agregarMensajeWpp(_: Resultado, form: FormData): Promise<Resultado> {
+  await requireAdmin();
+  const titulo = s(form, "titulo"), texto = s(form, "texto");
+  if (!titulo || !texto) return { error: "Escribí el nombre y el texto del mensaje." };
+  const db = await dbProfe();
+  const { count } = await db.from("mensajes_whatsapp").select("id", { count: "exact", head: true });
+  const { error } = await db.from("mensajes_whatsapp").insert({ titulo, texto, orden: (count ?? 0) + 1 });
+  revalidatePath("/panel", "layout");
+  return error ? { error: "No se pudo guardar." } : { ok: "Mensaje agregado." };
+}
+
+export async function guardarMensajeWpp(_: Resultado, form: FormData): Promise<Resultado> {
+  await requireAdmin();
+  const titulo = s(form, "titulo"), texto = s(form, "texto");
+  if (!titulo || !texto) return { error: "El mensaje necesita nombre y texto." };
+  const { error } = await (await dbProfe()).from("mensajes_whatsapp").update({ titulo, texto }).eq("id", s(form, "id"));
+  revalidatePath("/panel", "layout");
+  return error ? { error: "No se pudo guardar." } : { ok: "Guardado." };
+}
+
+export async function borrarMensajeWpp(form: FormData) {
+  await requireAdmin();
+  await (await dbProfe()).from("mensajes_whatsapp").delete().eq("id", s(form, "id"));
+  revalidatePath("/panel", "layout");
 }

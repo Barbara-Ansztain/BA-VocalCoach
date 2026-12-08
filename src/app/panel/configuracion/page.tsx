@@ -1,9 +1,12 @@
 import { connection } from "next/server";
+import { CampoHora } from "@/components/CampoHora";
+import { getMensajesWpp } from "@/lib/whatsapp-datos";
+import { VARIABLES_WPP } from "@/lib/whatsapp";
 import { createClient } from "@/lib/supabase/server";
 import { getConfig, getPeriodosPrecio } from "@/lib/config";
-import { formatoPesos, HORAS_ELEGIBLES, hoyAR } from "@/lib/reglas";
+import { formatoPesos, hoyAR } from "@/lib/reglas";
 import { FormAccion } from "@/components/FormAccion";
-import { agregarAusencia, agregarDiaExtra, quitarDiaExtra, agregarFeriado, agregarHorario, borrarPrecioMes, guardarConfig, guardarPrecioMes, quitarAusencia, quitarFeriado, quitarHorario } from "@/app/actions/admin";
+import { agregarMensajeWpp, borrarMensajeWpp, guardarMensajeWpp, mandarMailPrueba, mandarZoomPrueba, agregarAusencia, agregarDiaExtra, quitarDiaExtra, agregarFeriado, agregarHorario, borrarPrecioMes, guardarConfig, guardarPrecioMes, quitarAusencia, quitarFeriado, quitarHorario } from "@/app/actions/admin";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const nombreMes = (f: string) => `${MESES[Number(f.slice(5, 7)) - 1]} ${f.slice(0, 4)}`;
@@ -22,6 +25,7 @@ export default async function Configuracion() {
     supabase.from("horarios_extra").select("*").gte("fecha", hoyAR()).order("fecha").order("start_time"),
   ]);
   const extrasPorDia = Map.groupBy(extras ?? [], (x) => x.fecha as string);
+  const mensajesWpp = await getMensajesWpp();
   return (
     <>
       <h1 className="font-serif font-normal text-3xl leading-tight sm:text-4xl lg:text-5xl">Configuración</h1>
@@ -126,9 +130,51 @@ export default async function Configuracion() {
           <label className="etiqueta">Desde<input type="date" name="desde" required className="campo" /></label>
           <label className="etiqueta">Hasta<input type="date" name="hasta" className="campo" /></label>
           <label className="etiqueta">Solo los<select name="dia" defaultValue="6" className="campo"><option value="">Todos los días</option>{DIAS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select></label>
-          <label className="etiqueta">Primera clase<select name="hora_desde" required defaultValue="10:00" className="campo">{HORAS_ELEGIBLES.map((h) => <option key={h}>{h}</option>)}</select></label>
-          <label className="etiqueta">Última clase<select name="hora_hasta" defaultValue="13:00" className="campo">{HORAS_ELEGIBLES.map((h) => <option key={h}>{h}</option>)}</select></label>
+          <label className="etiqueta">Primera clase<CampoHora name="hora_desde" required defaultValue="10:00" /></label>
+          <label className="etiqueta">Última clase<CampoHora name="hora_hasta" defaultValue="13:00" /></label>
           <button className="btn-primario">Agregar</button>
+        </FormAccion>
+      </section>
+      <section className="tarjeta flex flex-col gap-3">
+        <h2 className="titulo text-2xl">Mensajes de WhatsApp</h2>
+        <p className="text-sm">Los mensajes ya escritos que elegís con el botón de WhatsApp (en Hoy, en cada clase, en la ficha y en Pagos). Las palabras entre llaves se completan solas:</p>
+        <p className="flex flex-wrap gap-1.5 text-xs">
+          {VARIABLES_WPP.map(([v, d]) => <span key={v} className="chip bg-arena"><strong className="mr-1">{v}</strong>{d}</span>)}
+        </p>
+        <div className="flex flex-col gap-2">
+          {mensajesWpp.map((m) => (
+            <details key={m.id} className="rounded-2xl bg-crema p-3">
+              <summary className="cursor-pointer font-bold">{m.titulo}<span className="ml-2 font-normal text-ciruela/60 text-sm">· editar</span></summary>
+              <FormAccion action={guardarMensajeWpp} className="mt-3 flex flex-col gap-2">
+                <input type="hidden" name="id" value={m.id} />
+                <label className="etiqueta">Nombre<input name="titulo" defaultValue={m.titulo} className="campo" /></label>
+                <label className="etiqueta">Texto<textarea name="texto" defaultValue={m.texto} rows={4} className="campo" /></label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button className="btn-primario px-4 py-2 text-sm">Guardar</button>
+                  <button formAction={borrarMensajeWpp} className="text-sm underline">Borrar este mensaje</button>
+                </div>
+              </FormAccion>
+            </details>
+          ))}
+        </div>
+        <details className="rounded-2xl border-[1.5px] border-dashed border-arena p-3">
+          <summary className="cursor-pointer font-bold text-petroleo">＋ Agregar un mensaje</summary>
+          <FormAccion action={agregarMensajeWpp} className="mt-3 flex flex-col gap-2">
+            <label className="etiqueta">Nombre<input name="titulo" placeholder="Ej. Feliz cumpleaños" className="campo" /></label>
+            <label className="etiqueta">Texto<textarea name="texto" rows={4} placeholder="¡Hola {nombre}! ..." className="campo" /></label>
+            <button className="btn-primario self-start px-4 py-2 text-sm">Agregar</button>
+          </FormAccion>
+        </details>
+      </section>
+      <section className="tarjeta flex flex-col gap-3">
+        <h2 className="titulo text-2xl">Mails y Zoom</h2>
+        <p className="text-sm">Los avisos de consultas nuevas te llegan a {process.env.ADMIN_EMAIL || "(falta configurar el mail)"}. Probá que salgan bien:</p>
+        <FormAccion action={mandarMailPrueba} className="flex flex-wrap items-center gap-3">
+          <button className="btn-secundario">Enviar mail de prueba</button>
+        </FormAccion>
+        <p className="text-sm">Las clases online crean su reunión de Zoom solas. Probá la conexión:</p>
+        <FormAccion action={mandarZoomPrueba} className="flex flex-wrap items-center gap-3">
+          <button className="btn-secundario">Probar Zoom</button>
         </FormAccion>
       </section>
       <FormAccion action={guardarConfig} className="tarjeta grid gap-4 sm:grid-cols-3">

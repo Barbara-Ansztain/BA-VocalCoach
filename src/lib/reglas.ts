@@ -102,6 +102,16 @@ export function textoDuracion(min: number) {
   return m ? `${h} h ${m}` : `${h} horas`;
 }
 
+/** Mensaje de error si el "hasta" elegido no tiene sentido (antes del inicio o más de 4 horas). */
+export function errorHasta(desde: string, hasta: string) {
+  if (!hasta || !desde) return null;
+  const m = (x: string) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3, 5));
+  const d = m(hasta) - m(desde);
+  if (d < 15) return "La hora de fin tiene que ser después de la de inicio.";
+  if (d > 240) return "La clase no puede durar más de 4 horas.";
+  return null;
+}
+
 /** Minutos entre "desde" y "hasta" (si no hay "hasta", 60). */
 export function duracionEntre(desde: string, hasta: string) {
   if (!hasta) return 60;
