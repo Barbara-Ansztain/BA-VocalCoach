@@ -20,6 +20,7 @@ export type Perfil = {
   tyc_accepted_at: string | null;
   tour_completed_at: string | null;
   profe_id: string | null;
+  calendario_token: string;
   active: boolean;
   created_at: string;
 };

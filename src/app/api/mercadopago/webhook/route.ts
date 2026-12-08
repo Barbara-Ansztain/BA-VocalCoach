@@ -23,7 +23,14 @@ export async function POST(request: NextRequest) {
 
   const pago = await obtenerPagoMP(String(dataId));
   if (pago.status === "approved" && pago.external_reference) {
-    await createAdminClient().from("payments").update({
+    const db = createAdminClient();
+    // Solo se marca como pagado si lo cobrado alcanza lo que se debía (cuota + recargo)
+    const { data: deuda } = await db.from("payments").select("amount, surcharge").eq("id", pago.external_reference).single();
+    if (!deuda || (pago.transaction_amount ?? 0) + 1 < deuda.amount + deuda.surcharge) {
+      console.error("[mp] monto distinto al esperado", pago.id, pago.transaction_amount, deuda);
+      return NextResponse.json({ ok: true });
+    }
+    await db.from("payments").update({
       status: "pagado", method: "mercadopago", mp_payment_id: String(pago.id), paid_at: pago.date_approved ?? new Date().toISOString(),
     }).eq("id", pago.external_reference).neq("status", "pagado");
   }

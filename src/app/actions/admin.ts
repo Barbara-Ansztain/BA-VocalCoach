@@ -59,8 +59,10 @@ export async function crearClase(_: Resultado, form: FormData): Promise<Resultad
     alumno = (await db.from("profiles").select("*").eq("id", s(form, "alumno")).single()).data;
   }
   if (!alumno) return { error: "Elegí un alumno." };
+  let errorZoom = "";
   const zoom = alumno.modality === "online"
-    ? await crearReunionZoom({ tema: `Clase de canto · ${alumno.full_name}`, inicio: new Date(inicio), duracionMin: duracion }).catch(() => null)
+    ? await crearReunionZoom({ tema: `Clase de canto · ${alumno.full_name}`, inicio: new Date(inicio), duracionMin: duracion })
+      .catch((e) => { errorZoom = e instanceof Error ? e.message : String(e); console.error("[zoom]", e); return null; })
     : null;
   const { data: clase, error } = await db.from("lessons").insert({
     student_id: alumno.id, starts_at: inicio, modality: alumno.modality, duration_min: duracion, zoom_join_url: zoom?.joinUrl ?? null, zoom_meeting_id: zoom?.id ?? null,
@@ -69,6 +71,7 @@ export async function crearClase(_: Resultado, form: FormData): Promise<Resultad
   if (alumno.plan === "suelta") await db.from("payments").insert({ student_id: alumno.id, kind: "suelta", lesson_id: clase.id, amount: (await getPrecios(fecha)).suelta });
   if (alumno.email) await mailClaseAgendada({ to: alumno.email, nombre: alumno.full_name.split(" ")[0], inicio, modalidad: alumno.modality, zoomUrl: zoom?.joinUrl }).catch(console.error);
   revalidatePath("/panel", "layout");
+  if (errorZoom) return { error: `La clase se creó, pero Zoom no armó la reunión (${errorZoom.slice(0, 160)}). Entrá a la clase y tocá «Crear link de Zoom».` };
   return { ok: alumno.email ? `Clase creada para ${alumno.full_name}. Le llegó un mail.` : `Clase creada para ${alumno.full_name}.` };
 }
 
@@ -638,4 +641,29 @@ export async function borrarMensajeWpp(form: FormData) {
   await requireAdmin();
   await (await dbProfe()).from("mensajes_whatsapp").delete().eq("id", s(form, "id"));
   revalidatePath("/panel", "layout");
+}
+
+/** Crea (o reacomoda) la reunión de Zoom de una clase online puntual, mostrando el error real si falla. */
+export async function crearZoomClase(_: Resultado, form: FormData): Promise<Resultado> {
+  await requireAdmin();
+  const db = await dbProfe();
+  const { data: c } = await db.from("lessons").select("id, starts_at, duration_min, zoom_meeting_id, zoom_join_url, profiles(full_name)").eq("id", s(form, "id")).single();
+  if (!c) return { error: "No encontramos la clase." };
+  try {
+    const nombre = (c.profiles as unknown as { full_name: string } | null)?.full_name ?? "";
+    const z = await crearReunionZoom({ tema: `Clase de canto · ${nombre}`, inicio: new Date(c.starts_at), duracionMin: c.duration_min });
+    if (!z) return { error: "Zoom no está conectado: faltan las credenciales en las variables de entorno." };
+    await db.from("lessons").update({ zoom_join_url: z.joinUrl, zoom_meeting_id: z.id }).eq("id", c.id);
+    revalidatePath("/panel", "layout");
+    return { ok: "Listo, se creó la reunión de Zoom." };
+  } catch (e) {
+    return { error: `Zoom no pudo crear la reunión: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}` };
+  }
+}
+
+/** Cambia el link privado del calendario (el anterior deja de funcionar). */
+export async function nuevoLinkCalendario() {
+  const yo = await requireAdmin();
+  await createAdminClient().from("profiles").update({ calendario_token: crypto.randomUUID() }).eq("id", yo.id);
+  revalidatePath("/panel/configuracion");
 }

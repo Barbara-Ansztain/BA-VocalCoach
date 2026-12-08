@@ -25,6 +25,7 @@ export default async function PagosAlumno({ searchParams }: PageProps<"/alumno/p
     <>
       <h1 className="font-serif font-normal text-3xl leading-tight sm:text-4xl lg:text-5xl">Pagos</h1>
       {sp.mp === "ok" && <p className="rounded-xl bg-menta p-3 text-sm">¡Gracias! Mercado Pago confirmó tu pago. Puede tardar unos minutos en aparecer.</p>}
+      {sp.mp === "pendiente" && <p className="rounded-xl bg-arena p-3 text-sm">Tu pago quedó pendiente (por ejemplo, si elegiste pagar en efectivo en un Rapipago o Pago Fácil). Se marca solo cuando Mercado Pago lo acredite.</p>}
       {sp.mp === "error" && <p className="rounded-xl bg-lila-suave p-3 text-sm">El pago no se completó. Podés intentar de nuevo.</p>}
       <p className="text-sm">Clase suelta: al reservar o el mismo día. Cuota mensual: del 1 al {cfg.diaVencimiento}; después, {cfg.recargoPct}% de recargo.</p>
 

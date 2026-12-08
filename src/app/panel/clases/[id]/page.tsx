@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { fechaHora, hora, hoyAR, sumarMinutos } from "@/lib/reglas";
 import { FormAccion } from "@/components/FormAccion";
 import { Estado } from "@/components/Estado";
-import { cambiarModalidad, cancelarClaseAdmin, etiquetarClase, marcarClase, moverClase, restaurarClase } from "@/app/actions/admin";
+import { cambiarModalidad, cancelarClaseAdmin, etiquetarClase, marcarClase, moverClase, restaurarClase, crearZoomClase } from "@/app/actions/admin";
 
 const ETIQUETAS = ["A reprogramar", "Tentativa", "Clase de prueba", "Virtual", "Recupera feriado"];
 const MOTIVOS = ["Feriado", "Me enfermé", "El alumno avisó con tiempo", "Viaje", "Otro"];
@@ -42,6 +42,12 @@ export default async function Clase({ params }: PageProps<"/panel/clases/[id]">)
           {c.profiles && <BotonWhatsApp telefono={c.profiles.phone} nombre={c.profiles.full_name} acepta={c.profiles.acepta_whatsapp} datos={datosClase(c)} mensajes={mensajesWpp}
             preferido={c.status === "cancelada" ? "Clase cancelada" : c.modality === "online" ? "Clase online (con link)" : "Recordatorio de clase"} />}
           {c.zoom_meeting_id && <a href={`/panel/clases/${c.id}/zoom`} target="_blank" rel="noreferrer" className="btn-primario">Abrir Zoom</a>}
+          {!c.zoom_meeting_id && c.modality === "online" && c.status === "reservada" && (
+            <FormAccion action={crearZoomClase} className="flex flex-col items-end gap-1">
+              <input type="hidden" name="id" value={c.id} />
+              <button className="btn-primario">Crear link de Zoom</button>
+            </FormAccion>
+          )}
         </div>
       </header>
 

@@ -1,4 +1,6 @@
 import { connection } from "next/server";
+import { BotonCopiar } from "@/components/BotonCopiar";
+import { getPerfil } from "@/lib/auth";
 import { CampoHora } from "@/components/CampoHora";
 import { getMensajesWpp } from "@/lib/whatsapp-datos";
 import { VARIABLES_WPP } from "@/lib/whatsapp";
@@ -6,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getConfig, getPeriodosPrecio } from "@/lib/config";
 import { formatoPesos, hoyAR } from "@/lib/reglas";
 import { FormAccion } from "@/components/FormAccion";
-import { agregarMensajeWpp, borrarMensajeWpp, guardarMensajeWpp, mandarMailPrueba, mandarZoomPrueba, agregarAusencia, agregarDiaExtra, quitarDiaExtra, agregarFeriado, agregarHorario, borrarPrecioMes, guardarConfig, guardarPrecioMes, quitarAusencia, quitarFeriado, quitarHorario } from "@/app/actions/admin";
+import { nuevoLinkCalendario, agregarMensajeWpp, borrarMensajeWpp, guardarMensajeWpp, mandarMailPrueba, mandarZoomPrueba, agregarAusencia, agregarDiaExtra, quitarDiaExtra, agregarFeriado, agregarHorario, borrarPrecioMes, guardarConfig, guardarPrecioMes, quitarAusencia, quitarFeriado, quitarHorario } from "@/app/actions/admin";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const nombreMes = (f: string) => `${MESES[Number(f.slice(5, 7)) - 1]} ${f.slice(0, 4)}`;
@@ -25,7 +27,9 @@ export default async function Configuracion() {
     supabase.from("horarios_extra").select("*").gte("fecha", hoyAR()).order("fecha").order("start_time"),
   ]);
   const extrasPorDia = Map.groupBy(extras ?? [], (x) => x.fecha as string);
-  const mensajesWpp = await getMensajesWpp();
+  const [mensajesWpp, perfil] = await Promise.all([getMensajesWpp(), getPerfil()]);
+  const sitio = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
+  const linkCalendario = perfil ? `${sitio}/api/calendario/${perfil.calendario_token}.ics` : "";
   return (
     <>
       <h1 className="font-serif font-normal text-3xl leading-tight sm:text-4xl lg:text-5xl">Configuración</h1>
@@ -134,6 +138,22 @@ export default async function Configuracion() {
           <label className="etiqueta">Última clase<CampoHora name="hora_hasta" defaultValue="13:00" /></label>
           <button className="btn-primario">Agregar</button>
         </FormAccion>
+      </section>
+      <section className="tarjeta flex flex-col gap-3">
+        <h2 className="titulo text-2xl">Google Calendar</h2>
+        <p className="text-sm">Tus clases aparecen solas en tu Google Calendar, con el nombre del alumno y el link de Zoom. Lo hacés una sola vez:</p>
+        <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm">
+          <li>Copiá este link.</li>
+          <li>Abrí <strong>calendar.google.com</strong> en la compu. A la izquierda, al lado de «Otros calendarios», tocá <strong>＋</strong> y elegí <strong>Desde URL</strong>.</li>
+          <li>Pegá el link y tocá <strong>Agregar calendario</strong>. Listo: también aparece en tu celular.</li>
+        </ol>
+        <div className="flex flex-wrap items-center gap-2">
+          <code className="min-w-0 flex-1 truncate rounded-xl bg-crema px-3 py-2 text-xs">{linkCalendario}</code>
+          <BotonCopiar texto={linkCalendario} />
+        </div>
+        <p className="text-xs">Google lo actualiza solo cada algunas horas. No compartas este link: quien lo tenga ve tus clases.{" "}
+          <button formAction={nuevoLinkCalendario} form="form-calendario" className="underline">Cambiar el link</button> si alguna vez lo compartiste sin querer.</p>
+        <form id="form-calendario" action={nuevoLinkCalendario} />
       </section>
       <section className="tarjeta flex flex-col gap-3">
         <h2 className="titulo text-2xl">Mensajes de WhatsApp</h2>

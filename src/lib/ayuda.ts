@@ -388,6 +388,17 @@ export const AYUDA: Ayuda[] = [
     ir: { href: "/panel/configuracion", texto: "Ir a Configuración" },
   },
   {
+    id: "google-calendar", tema: "Configuración", pregunta: "¿Cómo veo mis clases en Google Calendar?",
+    palabras: "google calendar calendario agenda del celular sincronizar ver clases en mi calendario gmail",
+    pasos: [
+      "Entrá a «Configuración» → «Google Calendar» y tocá «Copiar link».",
+      "En la compu abrí calendar.google.com. A la izquierda, al lado de «Otros calendarios», tocá ＋ y elegí «Desde URL».",
+      "Pegá el link y tocá «Agregar calendario». Tus clases aparecen solas, con el link de Zoom, también en el celular.",
+      "Google lo actualiza cada algunas horas: si recién agendaste una clase, puede tardar un rato en aparecer ahí (en la app se ve al instante).",
+    ],
+    ir: { href: "/panel/configuracion", texto: "Ir a Configuración" },
+  },
+  {
     id: "feriados", tema: "Configuración", pregunta: "¿Cómo cargo un feriado?",
     palabras: "feriado dia no laborable festivo",
     pasos: [
