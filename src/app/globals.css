@@ -36,3 +36,12 @@ body {
 }
 .nota-salto { animation: nota-salto 1.6s cubic-bezier(.45,.05,.35,1) infinite; opacity: .55; }
 @media (prefers-reduced-motion: reduce) { .nota-salto { animation-duration: 3.2s; } }
+
+/* Menú desplegable del celular: entra deslizando desde arriba, con el fondo que se oscurece */
+@keyframes menu-bajar { from { opacity: 0; transform: translateY(-0.75rem); } to { opacity: 1; transform: none; } }
+@keyframes menu-fundido { from { opacity: 0; } to { opacity: 1; } }
+details[open] > .menu-panel { animation: menu-bajar 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+details[open] > .menu-fondo { animation: menu-fundido 0.22s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  details[open] > .menu-panel, details[open] > .menu-fondo { animation: none; }
+}

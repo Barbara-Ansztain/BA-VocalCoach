@@ -26,21 +26,19 @@ export default function LayoutPanel({ children }: LayoutProps<"/panel">) {
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
       {/* Celular y tablet: barra arriba con menú desplegable */}
-      <MenuDesplegable className="group sticky top-0 z-30 bg-ciruela text-crema lg:hidden">
-        <summary data-tour="menu" className="flex cursor-pointer list-none items-center justify-between px-5 py-3 [&::-webkit-details-marker]:hidden">
-          <Logo claro chico />
-          <span className="flex size-11 items-center justify-center rounded-xl hover:bg-white/10" aria-label="Menú">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <path className="group-open:hidden" d="M4 7h16M4 12h16M4 17h16" />
-              <path className="hidden group-open:block" d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </span>
-        </summary>
-        <nav className="flex flex-col gap-1 px-3 pb-4">
-          {enlaces}
-          <BotonTutorial className="px-3 py-3 text-left text-sm opacity-80" />
-          <form action={salir}><button className="px-3 py-3 text-sm opacity-80">Salir</button></form>
+      <MenuDesplegable oscuro tourId="menu" className="lg:hidden" encabezado={<Logo claro chico />}>
+        <nav className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {LINKS.map(([href, texto]) => (
+            <Link key={href} href={href} className="flex items-center justify-between gap-2 rounded-2xl bg-white/10 px-4 py-3.5 font-medium hover:bg-white/20">
+              {texto}
+              {texto === "Consultas" && <Suspense fallback={null}><ConsultasNuevas /></Suspense>}
+            </Link>
+          ))}
         </nav>
+        <div className="mt-3 flex items-center justify-between border-t border-white/15 px-1 pt-3 text-sm">
+          <BotonTutorial className="py-2 opacity-85 hover:opacity-100" />
+          <form action={salir}><button className="py-2 opacity-85 hover:opacity-100">Salir</button></form>
+        </div>
       </MenuDesplegable>
       {/* Escritorio: menú lateral fijo */}
       <nav data-tour="menu" className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col gap-1 bg-ciruela px-4 py-8 text-crema lg:flex">

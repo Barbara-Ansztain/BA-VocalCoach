@@ -10,7 +10,7 @@ const PASOS: Paso[] = [
   { destino: "virtual", titulo: "¿Te vas de vacaciones?", texto: "Si no podés venir pero tenés conexión, tocá «Tomarla virtual»: te llega el link de Zoom y no perdés la clase." },
   { destino: "pagos", titulo: "Tus pagos", texto: "Acá ves si tenés algo para pagar. Podés pagar con Mercado Pago o subir el comprobante de la transferencia." },
   { destino: "grabaciones", titulo: "Tus grabaciones", texto: "Podés subir audios cantando y Barbi te deja sus comentarios." },
-  { destino: "menu", titulo: "El menú", texto: "Desde acá vas a Inicio, Reservar una clase, Pagos y tu Material. Si te perdés, tocá «Inicio»." },
+  { destino: "menu", titulo: "El menú", texto: "Desde acá vas a Inicio, Reservar una clase, Pagos, Material, Grabaciones y Mis datos. En el celu, tocá el botón de las tres rayitas." },
   { titulo: "¡Eso es todo!", texto: "Si querés ver esta guía otra vez, tocá «Ver tutorial» arriba de todo. ¡Nos vemos en clase!" },
 ];
 
