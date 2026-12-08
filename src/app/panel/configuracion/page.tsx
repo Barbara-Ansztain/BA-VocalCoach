@@ -58,7 +58,7 @@ export default async function Configuracion() {
           </div>
           <FormAccion action={agregarHorario} className="flex flex-wrap items-end gap-3 pt-2">
             <label className="etiqueta">Día<select name="dia" defaultValue="1" className="campo">{DIAS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select></label>
-            <label className="etiqueta">Hora<input type="time" name="hora" required className="campo" /></label>
+            <label className="etiqueta">Hora<CampoHora name="hora" required /></label>
             <label className="flex items-center gap-2 pb-3"><input type="checkbox" name="quincenal" className="size-5 accent-petroleo" /> Cada 15 días</label>
             <label className="etiqueta">Desde (si es quincenal)<input type="date" name="desde" className="campo" /></label>
             <button className="btn-primario">Agregar</button>
@@ -127,17 +127,23 @@ export default async function Configuracion() {
       </section>
       <section className="tarjeta flex flex-col gap-3">
         <h2 className="titulo text-2xl">Días sin clases (tus vacaciones)</h2>
-        <p className="text-sm">Esos días no se generan clases ni se puede reservar. Si ya había clases, se cancelan para que las reprogrames.</p>
+        <p className="text-sm">Esos días no se generan clases ni se puede reservar. Si ya había clases, se cancelan para que las reprogrames. Si algún día trabajás un rato, poné la franja: elegís si es la franja en la que <strong>no</strong> das clases o la única en la que <strong>sí</strong> das. Sin horas es el día entero.</p>
         {(ausencias ?? []).map((a) => (
           <form key={a.id} action={quitarAusencia} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-arena px-3 py-2">
             <input type="hidden" name="id" value={a.id} />
-            <span className="text-sm"><strong>{a.desde.slice(8)}/{a.desde.slice(5, 7)} al {a.hasta.slice(8)}/{a.hasta.slice(5, 7)}</strong>{a.motivo ? ` · ${a.motivo}` : ""}</span>
+            <span className="text-sm"><strong>{a.desde === a.hasta ? `${a.desde.slice(8)}/${a.desde.slice(5, 7)}` : `${a.desde.slice(8)}/${a.desde.slice(5, 7)} al ${a.hasta.slice(8)}/${a.hasta.slice(5, 7)}`}</strong>
+              {a.hora_desde || a.hora_hasta ? ` · ${a.solo_franja ? "solo das clases" : "sin clases"} de ${a.hora_desde?.slice(0, 5) ?? "00:00"} a ${a.hora_hasta?.slice(0, 5) ?? "24:00"}` : " · todo el día"}{a.motivo ? ` · ${a.motivo}` : ""}</span>
             <button className="text-sm underline">Quitar</button>
           </form>
         ))}
-        <FormAccion action={agregarAusencia} className="grid gap-3 sm:grid-cols-4 sm:items-end">
-          <label className="etiqueta">Desde<input type="date" name="desde" required className="campo" /></label>
-          <label className="etiqueta">Hasta<input type="date" name="hasta" required className="campo" /></label>
+        <FormAccion action={agregarAusencia} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] items-end gap-3">
+          <label className="etiqueta">Desde el día<input type="date" name="desde" required className="campo" /></label>
+          <label className="etiqueta">Hasta el día <span className="text-xs font-normal">(opcional)</span><input type="date" name="hasta" className="campo" /></label>
+          <label className="etiqueta">Esos días
+            <select name="modo" defaultValue="sin" className="campo"><option value="sin">No doy clases…</option><option value="solo">Solo doy clases…</option></select>
+          </label>
+          <label className="etiqueta">desde la hora <span className="text-xs font-normal">(vacío = todo el día)</span><CampoHora name="hora_desde" /></label>
+          <label className="etiqueta">hasta la hora <span className="text-xs font-normal">(vacío = fin del día)</span><CampoHora name="hora_hasta" /></label>
           <label className="etiqueta">Motivo<input name="motivo" placeholder="Vacaciones" className="campo" /></label>
           <button className="btn-primario">Agregar</button>
         </FormAccion>

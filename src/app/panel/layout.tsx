@@ -21,6 +21,7 @@ export default function LayoutPanel({ children }: LayoutProps<"/panel">) {
     <Link key={href} href={href} className="flex items-center justify-between rounded-xl px-3 py-3 hover:bg-white/10">
       {texto}
       {texto === "Consultas" && <Suspense fallback={null}><ConsultasNuevas /></Suspense>}
+      {texto === "Hoy" && <Suspense fallback={null}><PedidosNuevos /></Suspense>}
     </Link>
   ));
   return (
@@ -32,6 +33,7 @@ export default function LayoutPanel({ children }: LayoutProps<"/panel">) {
             <Link key={href} href={href} className="flex items-center justify-between gap-2 rounded-2xl bg-white/10 px-4 py-3.5 font-medium hover:bg-white/20">
               {texto}
               {texto === "Consultas" && <Suspense fallback={null}><ConsultasNuevas /></Suspense>}
+              {texto === "Hoy" && <Suspense fallback={null}><PedidosNuevos /></Suspense>}
             </Link>
           ))}
         </nav>
@@ -66,4 +68,13 @@ async function ConsultasNuevas() {
   const supabase = await createClient();
   const { count } = await supabase.from("consultations").select("id", { count: "exact", head: true }).eq("status", "nueva");
   return count ? <span className="rounded-full bg-lila px-2 text-sm text-white">{count}</span> : null;
+}
+
+/** Cantidad de pedidos de clase sin responder (al lado de «Hoy»). */
+async function PedidosNuevos() {
+  await connection();
+  await requireAdmin();
+  const supabase = await createClient();
+  const { count } = await supabase.from("solicitudes").select("id", { count: "exact", head: true }).eq("estado", "pendiente").gte("starts_at", new Date().toISOString());
+  return count ? <span className="rounded-full bg-petroleo px-2 text-sm text-white" title="Pedidos de clase para confirmar">{count}</span> : null;
 }

@@ -14,6 +14,22 @@ function diaSemana(fecha: string) {
   return new Date(fecha + "T12:00:00Z").getUTCDay();
 }
 
+export type Ausencia = { desde: string; hasta: string; hora_desde: string | null; hora_hasta: string | null; solo_franja?: boolean | null; motivo?: string | null };
+
+const aMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+/** ¿Una clase de `fecha` a las `hhmm` (de `duracion` minutos) cae en un día/franja sin clases? */
+export function ausenciaPisa(a: Ausencia, fecha: string, hhmm: string, duracion = 60) {
+  if (fecha < a.desde || fecha > a.hasta) return false;
+  const ini = aMin(hhmm), fin = ini + duracion;
+  // «Solo da clases de … a …»: bloquea todo lo que no entra completo en esa franja
+  if (a.solo_franja) return !((!a.hora_desde || ini >= aMin(a.hora_desde)) && (!a.hora_hasta || fin <= aMin(a.hora_hasta)));
+  return (!a.hora_hasta || ini < aMin(a.hora_hasta)) && (!a.hora_desde || fin > aMin(a.hora_desde));
+}
+
+/** ¿La ausencia es de día entero (sin franja horaria)? */
+export const ausenciaDiaEntero = (a: Ausencia) => !a.hora_desde && !a.hora_hasta;
+
 /** Horarios libres de los próximos `dias` días, como ISO con zona -03:00. */
 export async function horariosLibres(dias = 21, margenHoras = 2) {
   const db = createAdminClient();
@@ -25,7 +41,7 @@ export async function horariosLibres(dias = 21, margenHoras = 2) {
     db.from("holidays").select("date").eq("profe_id", profe).gte("date", desde).lte("date", hasta),
     db.from("blocked_slots").select("starts_at, ends_at").eq("profe_id", profe).lte("starts_at", hasta + "T23:59:59" + OFFSET).gte("ends_at", desde + "T00:00:00" + OFFSET),
     db.from("lessons").select("starts_at, duration_min").eq("profe_id", profe).in("status", ["reservada", "asistio"]).gte("starts_at", desde).lte("starts_at", hasta + "T23:59:59" + OFFSET),
-    db.from("ausencias").select("desde, hasta").eq("profe_id", profe).gte("hasta", desde).lte("desde", hasta),
+    db.from("ausencias").select("desde, hasta, hora_desde, hora_hasta, solo_franja").eq("profe_id", profe).gte("hasta", desde).lte("desde", hasta),
     db.from("horarios_extra").select("fecha, start_time").eq("profe_id", profe).gte("fecha", desde).lte("fecha", hasta),
     eventosGoogle(profe, desde, hasta), // lo que la profe ya tiene en su Google Calendar
   ]);
@@ -38,7 +54,7 @@ export async function horariosLibres(dias = 21, margenHoras = 2) {
   for (let i = 0; i <= dias; i++) {
     const fecha = sumarDias(desde, i);
     if (feriado.has(fecha)) continue;
-    if ((ausencias ?? []).some((a) => fecha >= a.desde && fecha <= a.hasta)) continue;
+    if ((ausencias ?? []).some((a) => ausenciaDiaEntero(a) && fecha >= a.desde && fecha <= a.hasta)) continue;
     const horas = new Set<string>();
     for (const d of (disp ?? []) as Disponibilidad[]) {
       if (d.weekday !== diaSemana(fecha)) continue;
@@ -54,6 +70,7 @@ export async function horariosLibres(dias = 21, margenHoras = 2) {
       const t = Date.parse(iso);
       const pisa = (ocupadas ?? []).some((o) => Date.parse(o.starts_at) <= t && t < Date.parse(o.starts_at) + (o.duration_min ?? 60) * 60_000);
       if (t < minimo || tomado.has(t) || bloqueado(t) || pisa || pisaGoogle(google, t, t + 3_600_000)) continue;
+      if ((ausencias ?? []).some((a) => ausenciaPisa(a, fecha, h))) continue;
       libres.push(iso);
     }
   }

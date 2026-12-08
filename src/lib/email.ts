@@ -83,6 +83,25 @@ export async function mailNuevaConsulta(c: { nombre: string; email: string; tele
     `<p><strong>${c.nombre}</strong> · ${c.email}${c.telefono ? " · " + c.telefono : ""}</p><p>${c.mensaje ?? ""}</p>`));
 }
 
+/** A la profe: un alumno pidió una clase o reprogramar. `to` es el mail de la profe (o ADMIN_EMAIL para la principal). */
+export async function mailPedidoNuevo(p: { to: string | null | undefined; alumno: string; inicio: string; reprogramacion: boolean; antes?: string | null; link: string }) {
+  if (!p.to) return false;
+  const que = p.reprogramacion ? "quiere reprogramar su clase" : "pidió una clase";
+  return enviar(p.to, `${p.alumno} ${que}`, plantilla(p.reprogramacion ? "Pedido de reprogramación" : "Pedido de clase", `
+    <p><strong>${p.alumno}</strong> ${que}${p.antes ? ` del <strong>${fechaHora(p.antes)}</strong>` : ""} para el <strong>${fechaHora(p.inicio)}</strong>.</p>
+    <p>No se agenda hasta que vos lo confirmes. Si varios piden el mismo horario, elegís a quién se lo das.</p>
+    <p style="margin:24px 0"><a href="${p.link}" style="background:#286B68;color:#fff;text-decoration:none;padding:14px 22px;border-radius:12px;font-weight:bold;display:inline-block">Ver pedidos</a></p>`));
+}
+
+/** Al alumno: su pedido no se pudo dar (lo rechazó la profe o el horario se lo dio a otra persona). */
+export async function mailPedidoRechazado(p: { to: string | null; nombre: string; inicio: string; motivo?: string | null; link: string }) {
+  const nombre = p.nombre.split(" ")[0] || "";
+  return enviar(p.to, "Sobre tu pedido de clase", plantilla(`Hola${nombre ? `, ${nombre}` : ""}`, `
+    <p>Esta vez no se pudo confirmar tu pedido para el <strong>${fechaHora(p.inicio)}</strong>.${p.motivo ? ` ${p.motivo}` : ""}</p>
+    <p>Podés elegir otro horario desde la app:</p>
+    <p style="margin:24px 0"><a href="${p.link}" style="background:#286B68;color:#fff;text-decoration:none;padding:14px 22px;border-radius:12px;font-weight:bold;display:inline-block">Ver horarios</a></p>`));
+}
+
 /** Manda un mail de prueba a ADMIN_EMAIL y devuelve el error real si falla (para Configuración). */
 export async function probarMail(): Promise<{ ok?: string; error?: string }> {
   const to = process.env.ADMIN_EMAIL;

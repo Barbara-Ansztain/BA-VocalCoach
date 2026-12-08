@@ -128,6 +128,18 @@ export const AYUDA: Ayuda[] = [
     ir: { href: "/panel/agenda", texto: "Ir a la Agenda" },
   },
   {
+    id: "pedidos", tema: "Clases y agenda", pregunta: "¿Cómo confirmo las clases que piden los alumnos?",
+    palabras: "pedido pedidos confirmar aprobar aceptar rechazar solicitud reservar reprogramar alumno pidio espera esperando elegir quien horario",
+    pasos: [
+      "Los alumnos no reservan ni reprograman directo: mandan un pedido y les queda «Esperando confirmación». A vos te llega un mail.",
+      "En «Hoy», arriba de todo, aparece «Pedidos de clase» (y un número al lado de «Hoy» en el menú).",
+      "Tocá «Confirmar» y la clase se agenda (o se mueve, si era un cambio). Al alumno le llega el mail con los detalles y el Zoom si es online.",
+      "Si varios piden el mismo horario, aparecen juntos: tocá «Dárselo» en el que elijas. A los demás les llega un aviso de que ese horario ya se dio.",
+      "Para no darlo, tocá «No» y, si querés, escribí un motivo: le llega por mail.",
+    ],
+    ir: { href: "/panel#pedidos", texto: "Ir a Hoy" },
+  },
+  {
     id: "bloquear", tema: "Clases y agenda", pregunta: "¿Cómo bloqueo un horario o un día para que nadie reserve?",
     palabras: "bloquear cerrar ocupar no disponible no quiero que reserven tapar horario dia libre turno medico",
     pasos: [
@@ -359,10 +371,10 @@ export const AYUDA: Ayuda[] = [
     id: "horario-liberado", tema: "Agenda", pregunta: "¿Cómo aviso que se liberó un horario porque se canceló una clase?",
     palabras: "liberado libre cancelaron cancelacion avisar difundir horario disponible grupo whatsapp mail alumnos recuperar ocupar",
     pasos: [
-      "Cuando se cancela una clase y el horario queda libre, a los alumnos que usan la app les aparece solo un aviso en su inicio: «¡Se liberó un horario!», con un botón para reservarlo. En «Reservar» también figura como «liberado».",
+      "Cuando se cancela una clase y el horario queda libre, a los alumnos que usan la app les aparece solo un aviso en su inicio: «¡Se liberó un horario!», con un botón para pedirlo. En «Reservar» también figura como «liberado». Los pedidos te llegan a vos para que elijas a quién se lo das.",
       "Si querés difundirlo más: entrá a esa clase cancelada (desde la Agenda). Abajo aparece «Difundir el horario liberado».",
       "Tocá «Avisar por mail a los alumnos» (les llega a todos los que usan la app, menos a quien canceló) o «Mandar al grupo de WhatsApp», que abre WhatsApp con el mensaje listo para elegir el grupo.",
-      "En cuanto alguien lo reserva, el aviso desaparece solo.",
+      "En cuanto confirmás a alguien, el aviso desaparece solo.",
     ],
     ir: { href: "/panel/agenda", texto: "Ir a Agenda" },
   },

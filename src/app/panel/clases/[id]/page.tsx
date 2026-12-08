@@ -25,7 +25,12 @@ export default async function Clase({ params }: PageProps<"/panel/clases/[id]">)
   const activa = c.status === "reservada" || c.status === "asistio";
   const mensajesWpp = await getMensajesWpp();
   // Clase cancelada a futuro cuyo horario sigue libre: se puede difundir
-  const liberado = c.status === "cancelada" && new Date(c.starts_at).getTime() > msAhora() && (await sigueLibre(c.starts_at));
+  const canceladaFutura = c.status === "cancelada" && new Date(c.starts_at).getTime() > msAhora();
+  const liberado = canceladaFutura && (await sigueLibre(c.starts_at));
+  // Alumnos que ya pidieron este horario (después de que se liberó)
+  const { data: pedidosHorario } = liberado
+    ? await supabase.from("solicitudes").select("id, profiles(full_name)").eq("estado", "pendiente").eq("starts_at", c.starts_at)
+    : { data: [] };
   const textoDifusion = `¡Se liberó un horario de clase! ${fechaHora(c.starts_at)}. Si lo querés, reservalo en la app: ${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/alumno/reservar`;
 
   return (
@@ -117,10 +122,19 @@ export default async function Clase({ params }: PageProps<"/panel/clases/[id]">)
           </form>
         </section>
       )}
+      {canceladaFutura && !liberado && (
+        <p className="rounded-xl bg-arena px-4 py-3 text-sm">Este horario no se muestra como liberado a los alumnos porque no se puede reservar: es feriado, está bloqueado, ya lo tomó otra persona, o falta menos de 2 horas.</p>
+      )}
       {liberado && (
         <section className="flex flex-col gap-3 rounded-2xl bg-menta p-5 sm:p-6">
           <h2 className="font-serif text-2xl">Difundir el horario liberado</h2>
           <p className="text-sm">A los alumnos que usan la app ya les aparece como aviso en su inicio («Se liberó un horario»). Si querés, avisales también por mail o por el grupo de WhatsApp.</p>
+          {(pedidosHorario ?? []).length > 0 && (
+            <Link href="/panel#pedidos" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-[#E8892B] bg-[#FBE3C8] px-4 py-3 text-sm hover:brightness-95">
+              <span><strong>Ya lo pidieron:</strong> {(pedidosHorario ?? []).map((p) => (p.profiles as unknown as { full_name: string } | null)?.full_name).join(", ")}</span>
+              <span className="font-bold">Elegir a quién →</span>
+            </Link>
+          )}
           <p className="rounded-xl bg-white/70 p-3 text-sm">{textoDifusion}</p>
           <div className="flex flex-wrap items-center gap-2">
             <FormAccion action={difundirHorario} className="flex flex-wrap items-center gap-2">

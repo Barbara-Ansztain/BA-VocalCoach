@@ -12,8 +12,9 @@ import { getConfig, getPrecios } from "@/lib/config";
 import { borrarReunionZoom, crearReunionZoom, probarZoom } from "@/lib/zoom";
 import { asegurarReunion, sincronizarZoom } from "@/lib/zoom-bot";
 import { leerDatos } from "@/lib/datos-alumno";
-import { mailClaseAgendada, mailHorarioLiberado, probarMail } from "@/lib/email";
-import { sumarDias } from "@/lib/agenda";
+import { mailClaseAgendada, mailHorarioLiberado, mailPedidoRechazado, probarMail } from "@/lib/email";
+import { alumnoPorId, confirmarReprogramacion, confirmarReserva } from "@/lib/reservas";
+import { ausenciaPisa, sumarDias } from "@/lib/agenda";
 import { eventosGoogle, normalizarLinkIcs, pisaGoogle, probarCalendario } from "@/lib/google-calendar";
 import { profeActual } from "@/lib/profe";
 import { prepararAcceso } from "@/lib/acceso";
@@ -488,11 +489,18 @@ export async function agregarAusencia(_: Resultado, form: FormData): Promise<Res
   const db = await dbProfe();
   const desde = s(form, "desde"), hasta = s(form, "hasta") || s(form, "desde"), motivo = s(form, "motivo") || "Barbi no da clases";
   if (!desde || hasta < desde) return { error: "Revisá las fechas." };
-  await db.from("ausencias").insert({ desde, hasta, motivo });
-  const { data: canceladas } = await db.from("lessons")
-    .update({ status: "cancelada", cancelled_at: new Date().toISOString(), nota: `Sin clases: ${motivo}` })
-    .eq("status", "reservada").gte("starts_at", `${desde}T00:00:00${OFFSET}`).lte("starts_at", finDelDia(hasta)).select("id");
-  const ids = (canceladas ?? []).map((c) => c.id);
+  // Franja horaria opcional: sin horas es el día entero
+  const horaDesde = s(form, "hora_desde") || null, horaHasta = s(form, "hora_hasta") || null;
+  if (horaDesde && horaHasta && horaHasta <= horaDesde) return { error: "La hora de fin tiene que ser después de la de inicio." };
+  const soloFranja = s(form, "modo") === "solo" && !!(horaDesde || horaHasta);
+  const ausencia = { desde, hasta, motivo, hora_desde: horaDesde, hora_hasta: horaHasta, solo_franja: soloFranja };
+  const { error } = await db.from("ausencias").insert(ausencia);
+  if (error) return { error: "No se pudo guardar." };
+  // Se cancelan solo las clases que caen dentro de esos días (y de la franja, si la hay)
+  const { data: enRango } = await db.from("lessons").select("id, starts_at, duration_min")
+    .eq("status", "reservada").gte("starts_at", `${desde}T00:00:00${OFFSET}`).lte("starts_at", finDelDia(hasta));
+  const ids = (enRango ?? []).filter((c) => ausenciaPisa(ausencia, hoyAR(new Date(c.starts_at)), hora(c.starts_at), c.duration_min)).map((c) => c.id);
+  if (ids.length) await db.from("lessons").update({ status: "cancelada", cancelled_at: new Date().toISOString(), nota: `Sin clases: ${motivo}` }).in("id", ids);
   if (ids.length) await db.from("payments").update({ status: "anulado" }).in("lesson_id", ids).eq("status", "pendiente");
   revalidatePath("/panel", "layout");
   return { ok: ids.length ? `Guardado. Se cancelaron ${ids.length} clases de esos días: reprogramalas desde la Agenda.` : "Guardado." };
@@ -804,4 +812,48 @@ export async function difundirHorario(_: Resultado, form: FormData): Promise<Res
   const enviados = await Promise.all((alumnos ?? []).map((a) => mailHorarioLiberado({ to: a.email!, nombre: a.full_name ?? "", cuando, link }).catch(() => false)));
   const n = enviados.filter(Boolean).length;
   return n ? { ok: `Listo: le avisé por mail a ${n} ${n === 1 ? "alumno" : "alumnos"}.` } : { error: "No pude mandar mails (revisá que los alumnos tengan mail y que el mail de la app esté configurado)." };
+}
+
+// ───────── Pedidos de clase (reservas y reprogramaciones que piden los alumnos) ─────────
+
+/** La profe le da el horario a ese alumno: se crea (o se mueve) la clase y a los demás que lo pidieron se les avisa. */
+export async function aprobarPedido(_: Resultado, form: FormData): Promise<Resultado> {
+  await requireAdmin();
+  const db = await dbProfe();
+  const { data: p } = await db.from("solicitudes").select("*").eq("id", s(form, "id")).single();
+  if (!p || p.estado !== "pendiente") return { error: "Ese pedido ya no está pendiente." };
+  const alumno = await alumnoPorId(p.student_id);
+  if (!alumno) return { error: "No encontramos al alumno." };
+  const r = p.tipo === "reprogramacion" && p.lesson_id
+    ? await confirmarReprogramacion(alumno, p.lesson_id, p.starts_at)
+    : await confirmarReserva(alumno, p.starts_at);
+  if ("error" in r) return { error: r.error ?? "No se pudo confirmar." };
+  const ahora = new Date().toISOString();
+  await db.from("solicitudes").update({ estado: "aprobada", decided_at: ahora }).eq("id", p.id);
+  // Los otros que pidieron ese mismo horario quedan sin él
+  const { data: otros } = await db.from("solicitudes").select("id, student_id, starts_at, profiles(full_name, email)")
+    .eq("starts_at", p.starts_at).eq("estado", "pendiente");
+  const link = `${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/alumno/reservar`;
+  for (const o of otros ?? []) {
+    await db.from("solicitudes").update({ estado: "rechazada", decided_at: ahora, motivo: "El horario se lo dio a otra persona." }).eq("id", o.id);
+    const al = o.profiles as unknown as { full_name: string; email: string | null } | null;
+    await mailPedidoRechazado({ to: al?.email ?? null, nombre: al?.full_name ?? "", inicio: o.starts_at, motivo: "Ese horario ya lo tomó otra persona.", link }).catch(console.error);
+  }
+  revalidatePath("/panel", "layout");
+  return { ok: `Listo: la clase quedó agendada para ${alumno.full_name}${alumno.email ? " y le llegó un mail" : ""}.` };
+}
+
+/** La profe no da el horario pedido. */
+export async function rechazarPedido(_: Resultado, form: FormData): Promise<Resultado> {
+  await requireAdmin();
+  const db = await dbProfe();
+  const { data: p } = await db.from("solicitudes").select("*, profiles(full_name, email)").eq("id", s(form, "id")).single();
+  if (!p || p.estado !== "pendiente") return { error: "Ese pedido ya no está pendiente." };
+  const motivo = s(form, "motivo") || null;
+  await db.from("solicitudes").update({ estado: "rechazada", decided_at: new Date().toISOString(), motivo }).eq("id", p.id);
+  const al = p.profiles as unknown as { full_name: string; email: string | null } | null;
+  const link = `${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/alumno/reservar`;
+  await mailPedidoRechazado({ to: al?.email ?? null, nombre: al?.full_name ?? "", inicio: p.starts_at, motivo, link }).catch(console.error);
+  revalidatePath("/panel", "layout");
+  return { ok: "Pedido rechazado. Le avisé por mail." };
 }

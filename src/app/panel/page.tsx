@@ -8,6 +8,7 @@ import { getConfig } from "@/lib/config";
 import { getPerfil } from "@/lib/auth";
 import { sumarDias } from "@/lib/agenda";
 import { eventosGoogle } from "@/lib/google-calendar";
+import { PedidosClase } from "@/components/PedidosClase";
 import { BotonWhatsApp } from "@/components/BotonWhatsApp";
 import { datosClase, getMensajesWpp } from "@/lib/whatsapp-datos";
 
@@ -44,6 +45,7 @@ export default async function Hoy() {
         </div>
         <Link data-tour="nueva-clase" href="/panel/agenda#nueva" className="btn-primario">+ Nueva clase</Link>
       </header>
+      <PedidosClase />
       <section data-tour="resumen" className="grid grid-cols-3 gap-2.5 sm:gap-4 lg:grid-cols-4">
         {[["Clases hoy", clases?.length ?? 0], ["Pagos pendientes", pagos?.length ?? 0], ["Consultas nuevas", consultas?.length ?? 0]].map(([t, n]) => (
           <div key={t} className="tarjeta min-w-0 p-3.5 sm:p-5"><p className="text-xs leading-tight sm:text-sm">{t}</p><p className="mt-1 text-2xl font-bold sm:text-4xl">{n}</p></div>

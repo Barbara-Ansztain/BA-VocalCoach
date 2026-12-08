@@ -2,8 +2,8 @@ import { connection } from "next/server";
 import Link from "next/link";
 import { requireAlumno } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { avisoATiempo, haceHoras, fechaHora, formatoPesos, NOMBRE_PLAN, recargoCuota, textoDuracion, estadoCuota } from "@/lib/reglas";
-import { cancelar, pasarAVirtual, reservar } from "@/app/actions/alumno";
+import { avisoATiempo, haceHoras, fechaHora, formatoPesos, msAhora, NOMBRE_PLAN, recargoCuota, textoDuracion, estadoCuota } from "@/lib/reglas";
+import { cancelar, pasarAVirtual, reservar, retirarPedido } from "@/app/actions/alumno";
 import { horariosLiberados } from "@/lib/liberados";
 import { FormAccion } from "@/components/FormAccion";
 import { getConfig } from "@/lib/config";
@@ -15,11 +15,13 @@ export default async function InicioAlumno({ searchParams }: PageProps<"/alumno"
   const sp = await searchParams;
   const supabase = await createClient();
   const cfg = await getConfig();
-  const [{ data: clases }, { data: pendientes }, { data: grabaciones }, liberados] = await Promise.all([
+  const [{ data: clases }, { data: pendientes }, { data: grabaciones }, liberados, { data: pedidos }] = await Promise.all([
     supabase.from("lessons").select("*").eq("status", "reservada").gte("starts_at", haceHoras(1)).order("starts_at").limit(5),
     supabase.from("payments").select("*").in("status", ["pendiente", "en_revision"]).order("created_at"),
     supabase.from("recordings").select("id, commented_at").not("comment", "is", null).order("commented_at", { ascending: false }).limit(1),
-    horariosLiberados(alumno.id),
+    horariosLiberados(),
+    supabase.from("solicitudes").select("id, starts_at, tipo, estado, motivo, decided_at").eq("student_id", alumno.id)
+      .or(`estado.eq.pendiente,and(estado.eq.rechazada,decided_at.gte.${new Date(msAhora() - 3 * 86_400_000).toISOString()})`).gte("starts_at", new Date().toISOString()).order("starts_at"),
   ]);
   const [proxima, ...siguientes] = clases ?? [];
   const deuda = (pendientes ?? []).filter((p) => p.status === "pendiente")
@@ -52,7 +54,7 @@ export default async function InicioAlumno({ searchParams }: PageProps<"/alumno"
         <section className="flex flex-col gap-3 rounded-2xl border-2 border-petroleo bg-white p-4 sm:p-5">
           <p className="flex items-center gap-2 font-bold"><span className="relative flex size-2.5"><span className="absolute inline-flex size-full animate-ping rounded-full bg-petroleo opacity-60" /><span className="relative inline-flex size-2.5 rounded-full bg-petroleo" /></span>
             {liberados.length === 1 ? "¡Se liberó un horario!" : `¡Se liberaron ${liberados.length} horarios!`}</p>
-          <p className="text-sm">Alguien canceló su clase. Si querés sumar una o recuperar, reservalo antes de que lo tome otra persona.</p>
+          <p className="text-sm">Alguien canceló su clase. Si querés sumar una o recuperar, pedilo: Barbi elige y te confirma por mail.</p>
           <div className="flex flex-wrap gap-2">
             {liberados.slice(0, 4).map((h) => (
               <FormAccion key={h} action={reservar} className="flex flex-col gap-1">
@@ -62,6 +64,24 @@ export default async function InicioAlumno({ searchParams }: PageProps<"/alumno"
             ))}
           </div>
           {liberados.length > 4 && <Link href="/alumno/reservar" className="text-sm font-bold">Ver todos →</Link>}
+        </section>
+      )}
+      {sp.pedido && <p className="rounded-xl bg-menta p-3 text-sm">¡Pedido enviado! Barbi lo confirma y te llega un mail. Mientras, lo ves abajo como «Esperando confirmación».</p>}
+      {(pedidos ?? []).length > 0 && (
+        <section className="flex flex-col gap-2 rounded-2xl bg-white p-4 sm:p-5">
+          <h2 className="font-bold">Tus pedidos</h2>
+          {(pedidos ?? []).map((p) => (
+            <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-crema px-3 py-2.5 text-sm">
+              <span className="min-w-0">
+                <strong className="first-letter:uppercase">{fechaHora(p.starts_at)}</strong>
+                <span className="block text-ciruela/70">{p.tipo === "reprogramacion" ? "Cambio de clase" : "Clase nueva"}{p.estado === "rechazada" && p.motivo ? ` · ${p.motivo}` : ""}</span>
+              </span>
+              <span className="flex items-center gap-3">
+                <span className={`chip ${p.estado === "pendiente" ? "bg-[#FBE3C8]" : "bg-arena"}`}>{p.estado === "pendiente" ? "Esperando confirmación" : "No se pudo"}</span>
+                {p.estado === "pendiente" && <form action={retirarPedido}><input type="hidden" name="id" value={p.id} /><button className="underline">Retirar</button></form>}
+              </span>
+            </div>
+          ))}
         </section>
       )}
       {sp.reservada && <p className="rounded-xl bg-menta p-3 text-sm">¡Clase reservada! Te mandamos un mail con los detalles.</p>}
