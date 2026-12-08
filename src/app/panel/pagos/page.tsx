@@ -6,7 +6,7 @@ import { conceptoPago, formatoPesos, OFFSET, periodoActual, recargoCuota } from 
 import { FormAccion } from "@/components/FormAccion";
 import { Estado } from "@/components/Estado";
 import { getConfig } from "@/lib/config";
-import { adjuntarComprobante, cargarExtra, confirmarPago, generarCuotas, rechazarComprobante, registrarPago } from "@/app/actions/admin";
+import { adjuntarComprobante, corregirPago, cargarExtra, confirmarPago, generarCuotas, rechazarComprobante, registrarPago } from "@/app/actions/admin";
 
 const FILTROS = [["todos", "Todos"], ["pendientes", "Pendientes"], ["mensual", "Mensuales"], ["suelta", "Clases sueltas"], ["extra", "Extras"]];
 
@@ -21,6 +21,8 @@ export default async function Pagos({ searchParams }: PageProps<"/panel/pagos">)
   let q = supabase.from("payments").select("*, profiles(full_name, plan, phone, acepta_whatsapp)").neq("status", "anulado").order("created_at", { ascending: false }).limit(80);
   if (filtro === "pendientes") q = q.in("status", ["pendiente", "en_revision"]);
   if (filtro === "mensual" || filtro === "suelta" || filtro === "extra") q = q.eq("kind", filtro);
+  const soloAlumno = typeof sp.alumno === "string" && /^[0-9a-f-]{36}$/i.test(sp.alumno) ? sp.alumno : null;
+  if (soloAlumno) q = q.eq("student_id", soloAlumno);
   const [{ data: pagos }, { data: delMes }, { data: alumnos }] = await Promise.all([
     q,
     supabase.from("payments").select("amount, surcharge, status, kind, period, paid_at, aplica_recargo").neq("status", "anulado")
@@ -110,6 +112,12 @@ export default async function Pagos({ searchParams }: PageProps<"/panel/pagos">)
           </FormAccion>
         </details>
       </div>
+      {soloAlumno && (
+        <p className="flex flex-wrap items-center gap-3 rounded-xl bg-menta px-4 py-3 text-sm">
+          Mostrando solo los pagos de <strong>{lista[0]?.profiles?.full_name ?? "este alumno"}</strong>.
+          <a href="/panel/pagos" className="font-bold underline">Ver todos</a>
+        </p>
+      )}
       <section className="tarjeta flex flex-col p-2 sm:p-4">
         <div className="hidden grid-cols-[1.2fr_1.4fr_1fr_1fr_0.9fr_1.4fr] gap-3 px-3 pb-2 text-[13px] font-bold md:grid">
           <span>Alumno</span><span>Concepto</span><span>Monto</span><span>Estado</span><span>Método</span><span />
@@ -135,6 +143,28 @@ export default async function Pagos({ searchParams }: PageProps<"/panel/pagos">)
                   </select>
                   <input type="file" name="archivo" accept="image/*,application/pdf" required aria-label="Comprobante" className="campo py-2 text-sm" />
                   <button className="btn-secundario px-3 py-2 text-[13px]">Guardar</button>
+                </FormAccion>
+              </details>
+              <details className="basis-full md:basis-auto">
+                <summary className="cursor-pointer text-[13px] underline">Corregir</summary>
+                <FormAccion action={corregirPago} className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2 rounded-xl bg-crema p-3 text-sm">
+                  <input type="hidden" name="id" value={p.id} />
+                  <label className="etiqueta">Estado
+                    <select name="estado" defaultValue={p.status === "en_revision" ? "pendiente" : p.status} className="campo py-2 text-sm">
+                      <option value="pagado">Pagado</option><option value="pendiente">Lo debe</option><option value="anulado">Borrar (no corresponde)</option>
+                    </select>
+                  </label>
+                  <label className="etiqueta">Monto ($)<input name="monto" inputMode="numeric" defaultValue={p.amount} required className="campo py-2 text-sm" /></label>
+                  <label className="etiqueta">Recargo cobrado ($)<input name="recargo" inputMode="numeric" defaultValue={p.surcharge || ""} placeholder="0" className="campo py-2 text-sm" /></label>
+                  <label className="etiqueta">Cómo pagó
+                    <select name="metodo" defaultValue={p.method ?? ""} className="campo py-2 text-sm">
+                      <option value="">—</option><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="mercadopago">Mercado Pago</option>
+                    </select>
+                  </label>
+                  <label className="etiqueta col-span-full">Concepto<input name="concepto" defaultValue={p.concepto ?? ""} placeholder="Opcional" className="campo py-2 text-sm" /></label>
+                  {p.kind === "mensual" && <label className="col-span-full flex items-center gap-2"><input type="checkbox" name="sin_recargo" defaultChecked={p.aplica_recargo === false} className="size-5 accent-petroleo" /> No cobrarle recargo por pagar tarde</label>}
+                  <p className="col-span-full text-xs">«Recargo cobrado» es lo que pagó de más (mora o Mercado Pago). Si lo debe, el recargo se calcula solo.</p>
+                  <button className="btn-secundario col-span-full px-3 py-2 text-[13px]">Guardar corrección</button>
                 </FormAccion>
               </details>
               {p.status === "en_revision" && (

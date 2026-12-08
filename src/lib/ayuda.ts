@@ -323,6 +323,17 @@ export const AYUDA: Ayuda[] = [
     ir: { href: "/panel/configuracion", texto: "Ir a Configuración" },
   },
   {
+    id: "corregir-pago", tema: "Cobros", pregunta: "Me equivoqué al marcar un pago, ¿cómo lo corrijo?",
+    palabras: "corregir error equivoque marque pagado sin pagar debe deuda desmarcar deshacer cambiar monto borrar eliminar pago cuota clase",
+    pasos: [
+      "Entrá a «Pagos» (o desde la ficha del alumno, en su recuadro «Pagos», tocá «Ver y corregir»).",
+      "En el renglón del pago tocá «Corregir».",
+      "Cambiá lo que haga falta: el estado («Pagado», «Lo debe» o «Borrar» si no corresponde), el monto, el recargo, cómo pagó o el concepto.",
+      "Tocá «Guardar corrección». Los totales del mes y lo que ve el alumno se actualizan solos.",
+    ],
+    ir: { href: "/panel/pagos", texto: "Ir a Pagos" },
+  },
+  {
     id: "deuda", tema: "Cobros", pregunta: "¿Cómo cargo una deuda vieja o un pago que falta?",
     palabras: "deuda debe vieja meses anteriores cargar deuda falta pagar atrasado le debo",
     pasos: [

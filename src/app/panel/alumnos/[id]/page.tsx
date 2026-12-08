@@ -172,7 +172,7 @@ export default async function Ficha({ params }: PageProps<"/panel/alumnos/[id]">
         <div className="flex flex-[1_1_280px] flex-col gap-6">
           <Recordatorios items={recordatorios ?? []} alumnoFijo={a.id} />
           <section className="tarjeta flex flex-col gap-2.5">
-            <h2 className="font-serif text-xl sm:text-2xl">Pagos</h2>
+            <div className="flex items-center justify-between gap-2"><h2 className="font-serif text-xl sm:text-2xl">Pagos</h2><Link href={`/panel/pagos?alumno=${a.id}`} className="text-sm font-bold">Ver y corregir →</Link></div>
             {pagos?.map((p) => (
               <div key={p.id} className="flex items-center justify-between gap-2 text-sm">
                 <span>{conceptoPago(p)} · {formatoPesos(p.amount + p.surcharge)}</span><Estado valor={p.status} />

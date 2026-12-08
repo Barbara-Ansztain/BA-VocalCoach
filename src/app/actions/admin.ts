@@ -157,6 +157,30 @@ export async function confirmarPago(form: FormData) {
   revalidatePath("/panel", "layout");
 }
 
+/** Corregir un pago cargado mal: estado (pagado / lo debe / borrado), monto, recargo, método y concepto. */
+export async function corregirPago(_: Resultado, form: FormData): Promise<Resultado> {
+  await requireAdmin();
+  const db = await dbProfe();
+  const { data: p } = await db.from("payments").select("*").eq("id", s(form, "id")).single();
+  if (!p) return { error: "No encontramos ese pago." };
+  const estado = s(form, "estado");
+  if (!["pendiente", "pagado", "anulado"].includes(estado)) return { error: "Elegí el estado." };
+  const monto = Number(s(form, "monto").replace(/\D/g, ""));
+  if (!monto) return { error: "Revisá el monto." };
+  const { error } = await db.from("payments").update({
+    status: estado,
+    amount: monto,
+    surcharge: estado === "pagado" ? Number(s(form, "recargo").replace(/\D/g, "")) || 0 : 0,
+    aplica_recargo: p.kind === "mensual" ? form.get("sin_recargo") !== "on" : false,
+    method: estado === "pendiente" ? null : s(form, "metodo") || p.method,
+    concepto: s(form, "concepto") || null,
+    paid_at: estado === "pagado" ? p.paid_at ?? new Date().toISOString() : null,
+  }).eq("id", p.id);
+  revalidatePath("/panel", "layout");
+  return error ? { error: "No se pudo guardar." }
+    : { ok: estado === "anulado" ? "Pago borrado (ya no aparece ni cuenta)." : estado === "pendiente" ? "Corregido: ahora figura que lo debe." : "Corregido: figura como pagado." };
+}
+
 export async function rechazarComprobante(form: FormData) {
   await requireAdmin();
   await (await dbProfe()).from("payments").update({ status: "pendiente", method: null }).eq("id", s(form, "id"));
