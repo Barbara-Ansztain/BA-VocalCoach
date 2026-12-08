@@ -159,12 +159,13 @@ export const AYUDA: Ayuda[] = [
   },
   {
     id: "invitar", tema: "Alumnos", pregunta: "¿Cómo le doy acceso a la app a un alumno?",
-    palabras: "acceso invitar cuenta usuario que entre a la app mandar invitacion contraseña registrarse login",
+    palabras: "acceso invitar cuenta usuario que entre a la app mandar invitacion contraseña registrarse login link vencido vencio reenviar olvido",
     pasos: [
       "Entrá a «Alumnos» y tocá al alumno para abrir su ficha.",
-      "Si no tiene mail cargado, tocá «Editar ficha», cargalo y guardá.",
-      "En el recuadro «Cuenta» tocá «Mandar invitación». Le llega un mail para crear su contraseña.",
-      "Si vino por el formulario de la página, también podés tocar «Dar acceso» en «Consultas».",
+      "En el recuadro «Cuenta» tocá «Dar acceso a la app», revisá su mail y tocá «Mandar acceso». Le llega un mail con un botón para entrar y crear su contraseña.",
+      "Además te aparece «Mandar por WhatsApp» para mandarle el mismo link por chat (por si el mail no le llega).",
+      "El link dura 7 días y sirve una vez. Si se le venció, tocá «Volver a mandarle el acceso». Si se olvidó la contraseña, «Mandarle un link para cambiar la contraseña».",
+      "Al cargar un alumno nuevo también podés marcar «Darle acceso a la app ahora». Y si vino por el formulario de la página, tocá «Dar acceso» en «Consultas».",
     ],
     ir: { href: "/panel/alumnos", texto: "Ir a Alumnos" },
   },

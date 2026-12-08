@@ -24,14 +24,26 @@ function plantilla(titulo: string, cuerpo: string) {
   </div></div>`;
 }
 
+/** Manda un mail. Devuelve true si salió. */
 async function enviar(to: string | null | undefined, subject: string, html: string) {
-  if (!to || to.endsWith("@" + DOMINIO_USUARIOS)) return; // cuentas con usuario, sin mail real
+  if (!to || to.endsWith("@" + DOMINIO_USUARIOS)) return false; // cuentas con usuario, sin mail real
 
   if (!transporte) {
     console.warn("[email] Falta SMTP_USER / SMTP_PASS; no se envió:", subject, "→", to);
-    return;
+    return false;
   }
   await transporte.sendMail({ from: FROM, to, subject, html, replyTo: process.env.ADMIN_EMAIL || undefined });
+  return true;
+}
+
+/** Link para entrar a la app y crear la contraseña. */
+export async function mailAcceso(p: { to: string; nombre: string; link: string }) {
+  const nombre = p.nombre.split(" ")[0] || "";
+  return enviar(p.to, "Tu acceso a las clases de canto", plantilla(`¡Hola${nombre ? `, ${nombre}` : ""}!`, `
+    <p>Ya tenés tu lugar en la app de clases: ahí ves tus clases, reservás, reprogramás y pagás.</p>
+    <p>Tocá el botón para entrar y crear tu contraseña:</p>
+    <p style="margin:24px 0"><a href="${p.link}" style="background:#286B68;color:#fff;text-decoration:none;padding:14px 22px;border-radius:12px;font-weight:bold;display:inline-block">Entrar a la app</a></p>
+    <p style="font-size:13px;color:#7A5A96">El link dura 7 días y sirve una sola vez. Si se vence, pedile uno nuevo a Barbi.</p>`));
 }
 
 /** Aviso de agenda al reservar o reprogramar. Si es online lleva el link de Zoom. */

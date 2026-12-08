@@ -46,7 +46,8 @@ export default async function Alumnos() {
           </label>
           <label className="etiqueta">Desde<CampoHora name="hora" /></label>
           <label className="etiqueta">Hasta (vacío = 1 hora)<CampoHora name="hasta" /></label>
-          <p className="text-xs sm:col-span-2 lg:col-span-2">No necesita usar la app. Si querés que entre, después le mandás la invitación desde su ficha. Los que escriben por la página llegan a <Link href="/panel/consultas" className="font-bold">Consultas</Link>.</p>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2 lg:col-span-3"><input type="checkbox" name="dar_acceso" className="size-5 accent-petroleo" /> Darle acceso a la app ahora (le llega un mail con su link; hace falta el mail)</label>
+          <p className="text-xs sm:col-span-2 lg:col-span-2">No necesita usar la app. Si querés que entre más adelante, en su ficha está «Dar acceso a la app». Los que escriben por la página llegan a <Link href="/panel/consultas" className="font-bold">Consultas</Link>.</p>
           <button className="btn-primario">Agregar</button>
         </FormAccion>
       </details>

@@ -16,8 +16,9 @@ import { mailClaseAgendada, probarMail } from "@/lib/email";
 import { sumarDias } from "@/lib/agenda";
 import { eventosGoogle, normalizarLinkIcs, pisaGoogle, probarCalendario } from "@/lib/google-calendar";
 import { profeActual } from "@/lib/profe";
+import { prepararAcceso } from "@/lib/acceso";
 
-type Resultado = { error?: string; ok?: string };
+type Resultado = { error?: string; ok?: string; acceso?: { link: string; telefono: string | null; nombre: string } };
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
 // ───────── Clases ─────────
@@ -88,7 +89,12 @@ export async function agregarAlumno(_: Resultado, form: FormData): Promise<Resul
   const r = await insertarAlumno(form, dia !== "" && hora ? { dia: Number(dia), hora, duracion: duracionEntre(hora, s(form, "hasta")) } : undefined);
   if ("error" in r) return { error: r.error };
   revalidatePath("/panel", "layout");
-  return { ok: `${r.alumno.full_name} quedó cargado. ${dia !== "" && hora ? "Tocá «Generar clases» en Agenda para crear sus clases." : ""}` };
+  const texto = `${r.alumno.full_name} quedó cargado. ${dia !== "" && hora ? "Tocá «Generar clases» en Agenda para crear sus clases. " : ""}`;
+  if (form.get("dar_acceso") === "on" && r.alumno.email) {
+    const acc = await prepararAcceso(r.alumno.id);
+    if (acc) return resultadoAcceso(acc, texto);
+  }
+  return { ok: texto };
 }
 
 export async function bloquearHorario(_: Resultado, form: FormData): Promise<Resultado> {
@@ -152,42 +158,51 @@ export async function generarCuotas(form: FormData) {
 }
 
 // ───────── Consultas y alumnos ─────────
-async function invitar(email: string, nombre: string) {
-  return createAdminClient().auth.admin.inviteUserByEmail(email, {
-    data: { full_name: nombre },
-    redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL}/auth/confirm?next=/bienvenida`,
-  });
+/** Arma el resultado para la pantalla después de preparar el link de acceso. */
+function resultadoAcceso(r: NonNullable<Awaited<ReturnType<typeof prepararAcceso>>>, previo = ""): Resultado {
+  return {
+    ok: previo + (r.enviado ? `Le mandé el mail con su link a ${r.email}.` : "No pude mandar el mail: mandale el link por WhatsApp."),
+    acceso: { link: r.link, telefono: r.telefono, nombre: r.nombre },
+  };
 }
 
-/** Consulta nueva → alumno: si ya existe un alumno con ese mail se vincula; si no, se crea el perfil. */
+/** Consulta nueva → alumno: si ya hay un alumno con ese mail se usa ese; si no, se crea. Después le manda su link. */
 export async function darAcceso(form: FormData) {
-  const yo = await requireAdmin();
+  await requireAdmin();
   const db = await dbProfe();
   const { data: c } = await db.from("consultations").select("*").eq("id", s(form, "id")).single();
   if (!c) return;
-  const { data, error } = await invitar(c.email, c.name);
-  if (error || !data.user) { console.error(error); return; }
-  // La cuenta nueva puede haber nacido sin profe: se la asigna a la profe que da el acceso
-  await createAdminClient().from("profiles").update({
-    full_name: c.name, phone: c.phone, modality: c.modality === "Online" ? "online" : "presencial",
-    plan: (s(form, "plan") || "suelta") as Plan, profe_id: yo.profe_id,
-  }).eq("user_id", data.user.id);
+  const email = String(c.email ?? "").toLowerCase();
+  let { data: a } = await db.from("profiles").select("id").eq("role", "alumno").ilike("email", email).maybeSingle();
+  if (!a) {
+    a = (await db.from("profiles").insert({
+      full_name: c.name, email, phone: c.phone, modality: c.modality === "Online" ? "online" : "presencial",
+      plan: (s(form, "plan") || "suelta") as Plan,
+    }).select("id").single()).data;
+  }
+  if (!a) return;
+  await prepararAcceso(a.id);
   await db.from("consultations").update({ status: "alumno" }).eq("id", c.id);
   revalidatePath("/panel", "layout");
 }
 
-/** Alumno cargado sin cuenta: le manda el mail para crear su contraseña. */
+/** Le manda (o le vuelve a mandar) a un alumno su link para entrar a la app y crear su contraseña. */
 export async function invitarAlumno(_: Resultado, form: FormData): Promise<Resultado> {
   await requireAdmin();
   const db = await dbProfe();
-  const { data: a } = await db.from("profiles").select("*").eq("id", s(form, "id")).single();
-  if (!a) return { error: "No encontramos al alumno." };
-  if (!a.email) return { error: "Primero cargá su mail en la ficha y guardá." };
-  if (a.user_id) return { error: "Ya tiene cuenta." };
-  const { error } = await invitar(a.email, a.full_name);
-  if (error) return { error: "No se pudo mandar la invitación. Revisá el mail." };
+  const { data: a } = await db.from("profiles").select("id, email, role").eq("id", s(form, "id")).single();
+  if (!a || a.role !== "alumno") return { error: "No encontramos al alumno." };
+  const email = s(form, "email").toLowerCase();
+  if (email && email !== a.email) {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: "Revisá el mail." };
+    const { error } = await db.from("profiles").update({ email }).eq("id", a.id);
+    if (error) return { error: "No se pudo guardar el mail." };
+  }
+  if (!email && !a.email) return { error: "Escribí su mail para mandarle el acceso." };
+  const r = await prepararAcceso(a.id);
+  if (!r) return { error: "No se pudo preparar el acceso." };
   revalidatePath("/panel/alumnos", "layout");
-  return { ok: `Invitación enviada a ${a.email}.` };
+  return resultadoAcceso(r);
 }
 
 export async function estadoConsulta(form: FormData) {
