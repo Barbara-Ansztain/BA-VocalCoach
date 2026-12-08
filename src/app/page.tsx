@@ -41,7 +41,7 @@ async function Consulta() {
             </div>
           ))}
         </div>
-        <p className="text-[13px]">Cuota mensual del 1 al {cfg.diaVencimiento} · después, {cfg.recargoPct}% de recargo</p>
+        <p className="text-[13px]">Valores por transferencia o efectivo{cfg.recargoMpPct > 0 ? ` (con Mercado Pago, +${cfg.recargoMpPct}%)` : ""} · Cuota mensual del 1 al {cfg.diaVencimiento} · después, {cfg.recargoPct}% de recargo</p>
         {periodos.filter((p) => p.desde > hoyAR()).map((p) => (
           <p key={p.desde} className="rounded-xl bg-white px-3 py-2 text-[13px]">
             Desde {["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"][Number(p.desde.slice(5, 7)) - 1]}:

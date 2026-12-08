@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { requireAlumno } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { conceptoPago, fechaHora, formatoPesos, recargoCuota } from "@/lib/reglas";
+import { conceptoPago, fechaHora, formatoPesos, recargoCuota, estadoCuota, recargoMp } from "@/lib/reglas";
 import { FormAccion } from "@/components/FormAccion";
 import { pagarConMercadoPago, subirComprobante } from "@/app/actions/alumno";
 import { getConfig } from "@/lib/config";
@@ -10,6 +10,8 @@ import { mercadoPagoActivo } from "@/lib/mercadopago";
 const ESTADO: Record<string, [string, string]> = {
   pendiente: ["Pendiente", "bg-lila-suave"], en_revision: ["En revisión", "bg-arena"], pagado: ["Pagado", "bg-menta"], anulado: ["Anulado", "bg-arena"],
 };
+
+const METODO: Record<string, string> = { mercadopago: "Mercado Pago", transferencia: "Transferencia", efectivo: "Efectivo" };
 
 export default async function PagosAlumno({ searchParams }: PageProps<"/alumno/pagos">) {
   await connection(); // la hora actual se calcula en cada visita
@@ -40,16 +42,22 @@ export default async function PagosAlumno({ searchParams }: PageProps<"/alumno/p
               </h2>
               <p className="text-2xl font-bold">{formatoPesos(p.amount + recargo)}</p>
             </div>
-            {recargo > 0 && <p className="text-sm">Incluye {formatoPesos(recargo)} de recargo por pago después del día {cfg.diaVencimiento}.</p>}
+            {p.kind === "mensual" && estadoCuota(p.period, cfg) === "aviso" && <p className="rounded-xl bg-menta p-3 text-sm font-bold">Vence el día {cfg.diaVencimiento}: pagala antes y evitás el {cfg.recargoPct}% de recargo.</p>}
+            {recargo > 0 && <p className="rounded-xl bg-[#FBE3C8] p-3 text-sm">Vencida: incluye {formatoPesos(recargo)} de recargo por pagar después del día {cfg.diaVencimiento}.</p>}
             {mercadoPagoActivo() && (
               <form action={pagarConMercadoPago}>
                 <input type="hidden" name="id" value={p.id} />
-                <button className="btn-primario w-full">Pagar con Mercado Pago</button>
+                <button className="btn-primario w-full">Pagar con Mercado Pago{cfg.recargoMpPct > 0 ? ` · ${formatoPesos(p.amount + recargo + recargoMp(p.amount + recargo, cfg.recargoMpPct))}` : ""}</button>
+                {cfg.recargoMpPct > 0 && <p className="mt-1.5 text-xs">Con Mercado Pago se suma un {cfg.recargoMpPct}% por los costos e impuestos de la plataforma. Por transferencia o en efectivo pagás {formatoPesos(p.amount + recargo)}.</p>}
               </form>
             )}
             <FormAccion action={subirComprobante} className="flex flex-wrap items-end gap-3">
               <input type="hidden" name="id" value={p.id} />
-              <label className="etiqueta flex-1">¿Pagaste por transferencia? Subí el comprobante
+              <p className="basis-full text-sm font-bold">¿Ya pagaste por transferencia o Mercado Pago? Subí el comprobante</p>
+              <label className="etiqueta">Cómo pagaste
+                <select name="metodo" className="campo"><option value="transferencia">Transferencia</option><option value="mercadopago">Mercado Pago (alias o link)</option></select>
+              </label>
+              <label className="etiqueta flex-1">Comprobante (foto, captura o PDF)
                 <input type="file" name="archivo" accept="image/*,application/pdf" required className="campo py-2" />
               </label>
               <button className="btn-secundario">Subir</button>
@@ -64,9 +72,19 @@ export default async function PagosAlumno({ searchParams }: PageProps<"/alumno/p
           <h2 className="mb-2 text-lg font-bold">Historial</h2>
           {resto.map((p) => (
             <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-arena py-3 text-sm">
-              <span>{conceptoPago(p)}{p.method ? ` · ${p.method}` : ""}</span>
+              <span>{conceptoPago(p)}{p.method ? ` · ${METODO[p.method] ?? p.method}` : ""}</span>
               <span className="font-bold">{formatoPesos(p.amount + p.surcharge)}</span>
               <span className={`chip ${ESTADO[p.status][1]}`}>{ESTADO[p.status][0]}</span>
+              {p.status !== "anulado" && (
+                <details className="basis-full">
+                  <summary className="cursor-pointer text-[13px] underline">{p.receipt_path ? "Comprobante subido · cambiarlo" : "Subir comprobante"}</summary>
+                  <FormAccion action={subirComprobante} className="mt-2 flex flex-wrap items-end gap-2 rounded-xl bg-crema p-3">
+                    <input type="hidden" name="id" value={p.id} />
+                    <input type="file" name="archivo" accept="image/*,application/pdf" required aria-label="Comprobante" className="campo flex-1 py-2" />
+                    <button className="btn-secundario px-3 py-2 text-[13px]">Subir</button>
+                  </FormAccion>
+                </details>
+              )}
             </div>
           ))}
         </section>

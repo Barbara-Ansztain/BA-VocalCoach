@@ -12,7 +12,10 @@ export function tycSecciones(c: Config): SeccionTyc[] {
         `Clase suelta: ${formatoPesos(c.precios.suelta)}, se abona al momento de reservar o el mismo día.`,
         `Mensual de 2 clases: ${formatoPesos(c.precios.mensual_2)}. Mensual de 4 clases: ${formatoPesos(c.precios.mensual_4)}.`,
         `La cuota mensual se abona del 1 al ${c.diaVencimiento}. Después de esa fecha tiene un ${c.recargoPct}% de recargo.`,
-        "Se puede abonar con Mercado Pago desde la página, en efectivo o por transferencia. Si pagás por transferencia, el comprobante se sube desde tu perfil.",
+        "Los valores son para pago por transferencia o en efectivo. Si pagás por transferencia, el comprobante se sube desde tu perfil.",
+        ...(c.recargoMpPct > 0
+          ? [`También se puede abonar con Mercado Pago desde la página, con un ${c.recargoMpPct}% de recargo por los costos e impuestos que cobra la plataforma.`]
+          : ["También se puede abonar con Mercado Pago desde la página."]),
       ],
     },
     {

@@ -5,7 +5,7 @@ function cliente() {
   return new MercadoPagoConfig({ accessToken: process.env.MP_ACCESS_TOKEN });
 }
 
-export async function crearPreferencia(p: { pagoId: string; titulo: string; monto: number; email?: string }) {
+export async function crearPreferencia(p: { pagoId: string; titulo: string; monto: number; email?: string; venceEl?: string }) {
   const site = process.env.NEXT_PUBLIC_SITE_URL!;
   const pref = await new Preference(cliente()).create({
     body: {
@@ -19,6 +19,8 @@ export async function crearPreferencia(p: { pagoId: string; titulo: string; mont
         failure: `${site}/alumno/pagos?mp=error`,
       },
       auto_return: "approved",
+      // Un link sin recargo deja de servir al vencer la cuota: después hay que generar otro, que ya lo suma.
+      ...(p.venceEl ? { expires: true, expiration_date_to: new Date(p.venceEl).toISOString() } : {}),
     },
   });
   return { id: pref.id!, url: pref.init_point! };

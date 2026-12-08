@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { conceptoPago, formatoPesos, hora, hoyAR, OFFSET, periodoActual, recargoCuota, ZONA } from "@/lib/reglas";
+import { conceptoPago, formatoPesos, hora, hoyAR, OFFSET, periodoActual, recargoCuota, ZONA, estadoCuota } from "@/lib/reglas";
 import { Estado } from "@/components/Estado";
 import { Recordatorios } from "@/components/Recordatorios";
 import { getConfig } from "@/lib/config";
@@ -117,7 +117,10 @@ export default async function Hoy() {
               <Link key={p.id} href="/panel/pagos?f=pendientes" className="flex items-center justify-between gap-3 text-ciruela">
                 <span className="min-w-0">
                   <span className="block truncate font-bold">{p.profiles?.full_name}</span>
-                  <span className="block truncate text-[13px]">{conceptoPago(p)}</span>
+                  <span className="block truncate text-[13px]">{conceptoPago(p)}
+                    {p.status === "pendiente" && p.kind === "mensual" && estadoCuota(p.period, cfg) === "vencida" && <span className="ml-1.5 chip bg-[#FBE3C8]">vencida</span>}
+                    {p.status === "pendiente" && p.kind === "mensual" && estadoCuota(p.period, cfg) === "aviso" && <span className="ml-1.5 chip bg-menta">vence el {cfg.diaVencimiento}</span>}
+                  </span>
                 </span>
                 <span className="shrink-0 font-bold">{formatoPesos(p.amount + (p.status === "pendiente" && p.kind === "mensual" && p.period && p.aplica_recargo !== false ? recargoCuota(p.amount, p.period, cfg) : p.surcharge))}</span>
               </Link>

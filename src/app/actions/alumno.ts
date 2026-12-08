@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireAlumno } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
 import { horariosLibres } from "@/lib/agenda";
-import { avisoATiempo, conceptoPago, DURACION_CLASE_MIN, NOMBRE_PLAN, recargoCuota } from "@/lib/reglas";
+import { avisoATiempo, conceptoPago, DURACION_CLASE_MIN, NOMBRE_PLAN, recargoCuota, finSinRecargo, recargoMp } from "@/lib/reglas";
 import { getConfig, getPrecios } from "@/lib/config";
 import { borrarReunionZoom, crearReunionZoom } from "@/lib/zoom";
 import { asegurarReunion } from "@/lib/zoom-bot";
@@ -133,10 +133,17 @@ export async function pagarConMercadoPago(form: FormData) {
   const alumno = await requireAlumno();
   const pago = await pagoDelAlumno(String(form.get("id")), alumno.id);
   if (!pago || pago.status !== "pendiente") return;
-  const recargo = pago.kind === "mensual" && pago.period && pago.aplica_recargo !== false ? recargoCuota(pago.amount, pago.period, await getConfig()) : 0;
+  const cfg = await getConfig();
+  const conRecargo = pago.kind === "mensual" && pago.period && pago.aplica_recargo !== false;
+  const recargo = conRecargo ? recargoCuota(pago.amount, pago.period, cfg) : 0;
   const titulo = conceptoPago(pago) + (pago.kind === "mensual" ? ` · ${NOMBRE_PLAN[alumno.plan]}` : "");
-  const pref = await crearPreferencia({ pagoId: pago.id, titulo, monto: pago.amount + recargo, email: alumno.email ?? undefined });
-  await createAdminClient().from("payments").update({ mp_preference_id: pref.id, surcharge: recargo }).eq("id", pago.id);
+  // Los precios son para transferencia o efectivo: con Mercado Pago se suma su recargo (sobre el total, recargo por mora incluido)
+  const extraMp = recargoMp(pago.amount + recargo, cfg.recargoMpPct);
+  const pref = await crearPreferencia({
+    pagoId: pago.id, titulo: titulo + (extraMp ? ` (incluye ${cfg.recargoMpPct}% por pago con Mercado Pago)` : ""), monto: pago.amount + recargo + extraMp, email: alumno.email ?? undefined,
+    venceEl: conRecargo && recargo === 0 ? finSinRecargo(pago.period, cfg.diaVencimiento) : undefined,
+  });
+  await createAdminClient().from("payments").update({ mp_preference_id: pref.id, surcharge: recargo + extraMp }).eq("id", pago.id);
   redirect(pref.url);
 }
 
@@ -146,15 +153,23 @@ export async function subirComprobante(_: Resultado, form: FormData): Promise<Re
   const alumno = await requireAlumno();
   const pago = await pagoDelAlumno(String(form.get("id")), alumno.id);
   const archivo = form.get("archivo");
-  if (!pago || pago.status !== "pendiente") return { error: "Ese pago ya no está pendiente." };
+  if (!pago || pago.status === "anulado") return { error: "No encontramos ese pago." };
   if (!(archivo instanceof File) || archivo.size === 0) return { error: "Elegí el comprobante." };
-  if (!TIPOS_COMPROBANTE.includes(archivo.type) || archivo.size > 10_000_000) return { error: "Subí una imagen o PDF de hasta 10 MB." };
+  if (!TIPOS_COMPROBANTE.includes(archivo.type) || archivo.size > 5_000_000) return { error: "Subí una foto, captura o PDF de hasta 5 MB." };
+  const elegido = String(form.get("metodo") ?? "");
+  const metodo = elegido === "mercadopago" ? "mercadopago" : elegido === "transferencia" ? "transferencia" : pago.method || "transferencia";
   const db = createAdminClient();
   const ruta = `${alumno.id}/${pago.id}-${Date.now()}.${archivo.name.split(".").pop()}`;
   const { error } = await db.storage.from("comprobantes").upload(ruta, archivo, { contentType: archivo.type });
   if (error) return { error: "No se pudo subir el archivo." };
+  // Si ya estaba pagado (o en revisión), solo se guarda el comprobante
+  if (pago.status !== "pendiente") {
+    await db.from("payments").update({ receipt_path: ruta }).eq("id", pago.id);
+    revalidatePath("/alumno/pagos");
+    return { ok: "Comprobante guardado." };
+  }
   const recargo = pago.kind === "mensual" && pago.period && pago.aplica_recargo !== false ? recargoCuota(pago.amount, pago.period, await getConfig()) : 0;
-  await db.from("payments").update({ status: "en_revision", method: "transferencia", receipt_path: ruta, surcharge: recargo }).eq("id", pago.id);
+  await db.from("payments").update({ status: "en_revision", method: metodo, receipt_path: ruta, surcharge: recargo }).eq("id", pago.id);
   revalidatePath("/alumno/pagos");
   return { ok: "¡Listo! Barbi lo va a confirmar." };
 }

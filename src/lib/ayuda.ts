@@ -292,6 +292,37 @@ export const AYUDA: Ayuda[] = [
     ir: { href: "/panel/pagos", texto: "Ir a Pagos" },
   },
   {
+    id: "adjuntar-comprobante", tema: "Cobros", pregunta: "¿Cómo guardo un comprobante que me mandaron por WhatsApp?",
+    palabras: "adjuntar subir guardar comprobante archivo foto captura whatsapp transferencia mercado pago pdf",
+    pasos: [
+      "Guardá la foto o el PDF en el celu o la compu.",
+      "En «Pagos», en el renglón de ese pago, tocá «Adjuntar comprobante», elegí cómo pagó y el archivo, y tocá «Guardar».",
+      "Si estás cargando un pago nuevo con «Registrar un pago o una deuda», ahí mismo hay un lugar para el comprobante.",
+      "Los alumnos también pueden subirlo desde su app, eligiendo si pagaron por transferencia o por Mercado Pago. Fotos, capturas o PDF de hasta 5 MB.",
+    ],
+    ir: { href: "/panel/pagos", texto: "Ir a Pagos" },
+  },
+  {
+    id: "recargos", tema: "Cobros", pregunta: "¿Cómo funcionan el vencimiento, el recargo y el aviso de la cuota?",
+    palabras: "vencimiento vence recargo 10 por ciento mora alerta aviso importante dia cuota tarde atrasada cambiar dias",
+    pasos: [
+      "En «Configuración» → «Reglas y precios base» elegís: con cuánta anticipación aparece la alerta (por ejemplo, una semana antes del vencimiento), hasta qué día se paga sin recargo y el porcentaje de recargo.",
+      "Desde ese aviso hasta el vencimiento, el alumno ve «Tu cuota vence el día…» y en Hoy te aparece «vence el…». Si el aviso arranca antes del 1, generá las cuotas del mes siguiente en «Pagos» (elegís el mes al lado de «Generar cuotas»).",
+      "Desde el día siguiente al vencimiento se marca «vencida» y se suma el recargo. El botón de Mercado Pago ya cobra con recargo, y los links que se habían generado antes dejan de servir.",
+    ],
+    ir: { href: "/panel/configuracion", texto: "Ir a Configuración" },
+  },
+  {
+    id: "recargo-mp", tema: "Cobros", pregunta: "¿Por qué se cobra más cuando pagan con Mercado Pago?",
+    palabras: "mercado pago 15 por ciento recargo impuesto comision costo mas caro transferencia efectivo",
+    pasos: [
+      "Tus precios son para transferencia o efectivo. Con el botón de Mercado Pago se suma un porcentaje (15% al principio) por lo que te cobra la plataforma.",
+      "El alumno lo ve antes de pagar, en el botón, y también está en los términos y en la página pública.",
+      "Lo cambiás en «Configuración» → «Recargo por pagar con Mercado Pago (%)». Si ponés 0, no se suma nada.",
+    ],
+    ir: { href: "/panel/configuracion", texto: "Ir a Configuración" },
+  },
+  {
     id: "deuda", tema: "Cobros", pregunta: "¿Cómo cargo una deuda vieja o un pago que falta?",
     palabras: "deuda debe vieja meses anteriores cargar deuda falta pagar atrasado le debo",
     pasos: [

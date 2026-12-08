@@ -12,6 +12,10 @@ export type Config = {
   recargoPct: number;
   diaVencimiento: number;
   horasAviso: number;
+  /** Cuántos días antes del vencimiento la cuota impaga aparece como alerta (7 = una semana). */
+  diasAviso: number;
+  /** Recargo por pagar con Mercado Pago (los precios son para transferencia o efectivo). */
+  recargoMpPct: number;
 };
 
 export type PeriodoPrecio = { desde: string; precios: Precios };
@@ -22,6 +26,8 @@ export const CONFIG_INICIAL: Config = {
   recargoPct: 10,
   diaVencimiento: 5,
   horasAviso: 24,
+  diasAviso: 7,
+  recargoMpPct: 15,
 };
 
 /** Precios por mes que cargó Barbi (de más viejo a más nuevo). */
@@ -60,5 +66,7 @@ export async function getConfig(profe?: string): Promise<Config> {
     recargoPct: data.recargo_pct,
     diaVencimiento: data.dia_vencimiento,
     horasAviso: data.horas_aviso,
+    diasAviso: data.dias_aviso ?? 7,
+    recargoMpPct: data.recargo_mp_pct ?? 15,
   };
 }

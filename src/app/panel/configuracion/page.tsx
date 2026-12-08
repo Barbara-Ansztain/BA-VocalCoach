@@ -234,9 +234,18 @@ export default async function Configuracion() {
         <label className="etiqueta">Clase suelta ($)<input name="suelta" inputMode="numeric" defaultValue={cfg.preciosBase.suelta} className="campo" /></label>
         <label className="etiqueta">Mensual 2 clases ($)<input name="mensual_2" inputMode="numeric" defaultValue={cfg.preciosBase.mensual_2} className="campo" /></label>
         <label className="etiqueta">Mensual 4 clases ($)<input name="mensual_4" inputMode="numeric" defaultValue={cfg.preciosBase.mensual_4} className="campo" /></label>
-        <label className="etiqueta">La cuota vence el día<input name="vencimiento" type="number" min={1} max={28} defaultValue={cfg.diaVencimiento} className="campo" /></label>
+        <label className="etiqueta">Avisar la cuota con anticipación
+          <select name="dias_aviso" defaultValue={String(cfg.diasAviso)} className="campo">
+            {[[0, "Solo el día del vencimiento"], [1, "1 día antes"], [2, "2 días antes"], [3, "3 días antes"], [4, "4 días antes"], [5, "5 días antes"], [7, "Una semana antes"], [10, "10 días antes"], [14, "Dos semanas antes"], [21, "Tres semanas antes"], [30, "Un mes antes"]]
+              .concat([0, 1, 2, 3, 4, 5, 7, 10, 14, 21, 30].includes(cfg.diasAviso) ? [] : [[cfg.diasAviso, `${cfg.diasAviso} días antes`]])
+              .map(([d, t]) => <option key={d} value={d}>{t}</option>)}
+          </select>
+        </label>
+        <label className="etiqueta">Se paga sin recargo hasta el día (inclusive)<input name="vencimiento" type="number" min={1} max={28} defaultValue={cfg.diaVencimiento} className="campo" /></label>
         <label className="etiqueta">Recargo después del vencimiento (%)<input name="recargo" type="number" min={0} max={100} defaultValue={cfg.recargoPct} className="campo" /></label>
+        <label className="etiqueta">Recargo por pagar con Mercado Pago (%)<input name="recargo_mp" type="number" min={0} max={100} defaultValue={cfg.recargoMpPct} className="campo" /></label>
         <label className="etiqueta">Aviso mínimo para cancelar (horas)<input name="aviso" type="number" min={0} max={168} defaultValue={cfg.horasAviso} className="campo" /></label>
+        <p className="rounded-xl bg-crema p-3 text-sm sm:col-span-3">Hoy queda así: {cfg.diasAviso ? `desde ${cfg.diasAviso === 7 ? "una semana" : `${cfg.diasAviso} días`} antes del día ${cfg.diaVencimiento}` : `el día ${cfg.diaVencimiento}`} la cuota impaga se muestra como alerta («vence el {cfg.diaVencimiento}»), sin recargo{cfg.diasAviso >= cfg.diaVencimiento ? " — para que el aviso arranque a fin del mes anterior, generá las cuotas del mes siguiente en Pagos antes del 1" : ""}. Desde el día {cfg.diaVencimiento + 1} se marca vencida y se suma el {cfg.recargoPct}%: el botón de Mercado Pago ya cobra con el recargo, y los links que se habían generado antes dejan de servir. Los precios son para transferencia o efectivo: con Mercado Pago se suma además el {cfg.recargoMpPct}% (así figura en los términos).</p>
         <p className="text-sm sm:col-span-2">Se actualizan solos la página pública, los términos y las cuotas y clases que se generen desde ahora.</p>
         <button className="btn-primario">Guardar valores</button>
       </FormAccion>

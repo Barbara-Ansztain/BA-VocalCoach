@@ -8,7 +8,7 @@ export const NOMBRE_PLAN: Record<Plan, string> = {
   mensual_4: "Mensual · 4 clases",
 };
 
-type Reglas = { recargoPct: number; diaVencimiento: number; horasAviso: number };
+type Reglas = { recargoPct: number; diaVencimiento: number; horasAviso: number; diasAviso?: number };
 
 export const DURACION_CLASE_MIN = 60;
 export const ZONA = "America/Argentina/Buenos_Aires";
@@ -52,6 +52,32 @@ export function recargoCuota(monto: number, periodo: string, cfg: Pick<Reglas, "
   const [hoyPeriodo, dia] = [hoy.slice(0, 7), Number(hoy.slice(8, 10))];
   const vencida = hoyPeriodo > periodo || (hoyPeriodo === periodo && dia > cfg.diaVencimiento);
   return vencida ? Math.round((monto * cfg.recargoPct) / 100) : 0;
+}
+
+/**
+ * Cómo mostrar una cuota mensual impaga:
+ * - "normal": todavía no llegó el día de aviso.
+ * - "aviso": desde el día de aviso hasta el vencimiento (sin recargo).
+ * - "vencida": pasó el vencimiento, ya lleva recargo.
+ */
+export function estadoCuota(periodo: string | null, cfg: Pick<Reglas, "diaVencimiento" | "diasAviso">, ahora = new Date()) {
+  if (!periodo) return "normal" as const;
+  const hoy = hoyAR(ahora);
+  const vence = `${periodo}-${String(cfg.diaVencimiento).padStart(2, "0")}`;
+  if (hoy > vence) return "vencida" as const;
+  // La alerta arranca N días antes del vencimiento (puede ser a fin del mes anterior)
+  const desde = new Date(Date.parse(vence + "T12:00:00Z") - (cfg.diasAviso ?? 7) * 86_400_000).toISOString().slice(0, 10);
+  return hoy >= desde ? ("aviso" as const) : ("normal" as const);
+}
+
+/** Lo que se suma al pagar con Mercado Pago, sobre el total a pagar. */
+export function recargoMp(total: number, pct: number) {
+  return Math.round((total * pct) / 100);
+}
+
+/** Último momento para pagar sin recargo una cuota de `periodo` (YYYY-MM): el día de vencimiento a las 23:59 de Argentina. */
+export function finSinRecargo(periodo: string, diaVencimiento: number) {
+  return `${periodo}-${String(diaVencimiento).padStart(2, "0")}T23:59:59${OFFSET}`;
 }
 
 export function fechaHora(d: Date | string) {

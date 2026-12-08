@@ -122,6 +122,30 @@ export async function desbloquear(form: FormData) {
 }
 
 // ───────── Pagos ─────────
+const TIPOS_COMPROBANTE = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+
+/** Sube un comprobante a la carpeta del alumno. Devuelve la ruta, null si no vino archivo, o un error. */
+async function guardarComprobante(alumnoId: string, pagoId: string, archivo: FormDataEntryValue | null): Promise<{ ruta: string | null } | { error: string }> {
+  if (!(archivo instanceof File) || archivo.size === 0) return { ruta: null };
+  if (!TIPOS_COMPROBANTE.includes(archivo.type) || archivo.size > 5_000_000) return { error: "El comprobante tiene que ser una foto, captura o PDF de hasta 5 MB." };
+  const ruta = `${alumnoId}/${pagoId}-${Date.now()}.${archivo.name.split(".").pop()?.toLowerCase() || "jpg"}`;
+  const { error } = await createAdminClient().storage.from("comprobantes").upload(ruta, archivo, { contentType: archivo.type });
+  return error ? { error: "No se pudo subir el comprobante." } : { ruta };
+}
+
+/** La profe adjunta (o cambia) el comprobante de un pago, por ejemplo uno que le mandaron por WhatsApp. */
+export async function adjuntarComprobante(_: Resultado, form: FormData): Promise<Resultado> {
+  await requireAdmin();
+  const db = await dbProfe();
+  const { data: p } = await db.from("payments").select("id, student_id, method").eq("id", s(form, "id")).single();
+  if (!p) return { error: "No encontramos ese pago." };
+  const r = await guardarComprobante(p.student_id, p.id, form.get("archivo"));
+  if ("error" in r) return { error: r.error };
+  if (!r.ruta) return { error: "Elegí el archivo." };
+  await db.from("payments").update({ receipt_path: r.ruta, method: s(form, "metodo") || p.method }).eq("id", p.id);
+  revalidatePath("/panel/pagos");
+  return { ok: "Comprobante guardado." };
+}
 export async function confirmarPago(form: FormData) {
   await requireAdmin();
   const db = await dbProfe();
@@ -319,8 +343,10 @@ export async function guardarConfig(_: Resultado, form: FormData): Promise<Resul
   const n = (k: string) => Number(s(form, k).replace(/\D/g, ""));
   const datos = {
     precio_suelta: n("suelta"), precio_mensual_2: n("mensual_2"), precio_mensual_4: n("mensual_4"),
-    recargo_pct: n("recargo"), dia_vencimiento: n("vencimiento"), horas_aviso: n("aviso"), updated_at: new Date().toISOString(),
+    recargo_pct: n("recargo"), dia_vencimiento: n("vencimiento"), horas_aviso: n("aviso"),
+    dias_aviso: Math.min(Number(s(form, "dias_aviso")) || 0, 31), recargo_mp_pct: Math.min(n("recargo_mp"), 100), updated_at: new Date().toISOString(),
   };
+  if (datos.dia_vencimiento < 1 || datos.dia_vencimiento > 28) return { error: "El día de vencimiento tiene que ser entre 1 y 28." };
   if ([datos.precio_suelta, datos.precio_mensual_2, datos.precio_mensual_4].some((x) => !x)) return { error: "Revisá los precios." };
   const { error } = await (await dbProfe()).from("settings").upsert({ profe_id: yo.profe_id, ...datos });
   revalidatePath("/", "layout");
@@ -497,11 +523,15 @@ export async function registrarPago(_: Resultado, form: FormData): Promise<Resul
     paid_at: estado === "pagado" ? new Date().toISOString() : null,
   };
   const db = await dbProfe();
-  const { error } = tipo === "mensual"
-    ? await db.from("payments").upsert(fila, { onConflict: "student_id,period" })
-    : await db.from("payments").insert(fila);
+  const { data: pago, error } = tipo === "mensual"
+    ? await db.from("payments").upsert(fila, { onConflict: "student_id,period" }).select("id").single()
+    : await db.from("payments").insert(fila).select("id").single();
+  if (error || !pago) return { error: "No se pudo guardar." };
+  const comp = await guardarComprobante(fila.student_id, pago.id, form.get("archivo"));
+  if ("error" in comp) return { error: `El pago se guardó, pero ${comp.error.charAt(0).toLowerCase()}${comp.error.slice(1)}` };
+  if (comp.ruta) await db.from("payments").update({ receipt_path: comp.ruta }).eq("id", pago.id);
   revalidatePath("/panel", "layout");
-  return error ? { error: "No se pudo guardar." } : { ok: estado === "pagado" ? "Pago registrado." : "Deuda registrada." };
+  return { ok: (estado === "pagado" ? "Pago registrado." : "Deuda registrada.") + (comp.ruta ? " Con comprobante." : "") };
 }
 
 export async function cargarExtra(_: Resultado, form: FormData): Promise<Resultado> {

@@ -6,7 +6,7 @@ import { conceptoPago, formatoPesos, OFFSET, periodoActual, recargoCuota } from 
 import { FormAccion } from "@/components/FormAccion";
 import { Estado } from "@/components/Estado";
 import { getConfig } from "@/lib/config";
-import { cargarExtra, confirmarPago, generarCuotas, rechazarComprobante, registrarPago } from "@/app/actions/admin";
+import { adjuntarComprobante, cargarExtra, confirmarPago, generarCuotas, rechazarComprobante, registrarPago } from "@/app/actions/admin";
 
 const FILTROS = [["todos", "Todos"], ["pendientes", "Pendientes"], ["mensual", "Mensuales"], ["suelta", "Clases sueltas"], ["extra", "Extras"]];
 
@@ -81,6 +81,9 @@ export default async function Pagos({ searchParams }: PageProps<"/panel/pagos">)
             <label className="etiqueta sm:col-span-2">Cómo pagó
               <select name="metodo" defaultValue="" className="campo"><option value="">—</option><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="mercadopago">Mercado Pago</option></select>
             </label>
+            <label className="etiqueta sm:col-span-2">Comprobante (opcional: foto, captura o PDF)
+              <input type="file" name="archivo" accept="image/*,application/pdf" className="campo py-2" />
+            </label>
             <button className="btn-primario sm:col-span-2">Guardar</button>
           </FormAccion>
         </details>
@@ -123,6 +126,17 @@ export default async function Pagos({ searchParams }: PageProps<"/panel/pagos">)
             <span className="text-sm text-ciruela/80 md:order-5">{p.method ?? "—"}</span>
             <div className="col-span-2 flex flex-wrap items-center gap-3 md:order-6 md:col-span-1 md:justify-end">
               {p.comprobante && <a href={p.comprobante} target="_blank" rel="noreferrer" className="text-sm font-bold">Ver comprobante</a>}
+              <details className="basis-full md:basis-auto">
+                <summary className="cursor-pointer text-[13px] underline">{p.comprobante ? "Cambiar comprobante" : "Adjuntar comprobante"}</summary>
+                <FormAccion action={adjuntarComprobante} className="mt-2 flex flex-col gap-2 rounded-xl bg-crema p-3">
+                  <input type="hidden" name="id" value={p.id} />
+                  <select name="metodo" defaultValue={p.method ?? "transferencia"} aria-label="Cómo pagó" className="campo py-2 text-sm">
+                    <option value="transferencia">Transferencia</option><option value="mercadopago">Mercado Pago</option><option value="efectivo">Efectivo</option>
+                  </select>
+                  <input type="file" name="archivo" accept="image/*,application/pdf" required aria-label="Comprobante" className="campo py-2 text-sm" />
+                  <button className="btn-secundario px-3 py-2 text-[13px]">Guardar</button>
+                </FormAccion>
+              </details>
               {p.status === "en_revision" && (
                 <>
                   <form action={confirmarPago}><input type="hidden" name="id" value={p.id} /><button className="btn-primario px-3 py-2 text-[13px]">Confirmar</button></form>

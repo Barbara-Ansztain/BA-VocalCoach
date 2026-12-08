@@ -97,14 +97,16 @@ export default async function Ficha({ params }: PageProps<"/panel/alumnos/[id]">
                   <button className="text-sm underline">Quitar</button>
                 </form>
               ))}
-              <FormAccion action={agregarHorarioAlumno} className="group grid grid-cols-2 gap-2">
+              <FormAccion action={agregarHorarioAlumno} className="group grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] items-end gap-2">
                 <input type="hidden" name="id" value={a.id} />
-                <select name="dia" defaultValue="" aria-label="Día" className="campo"><option value="" disabled>Día</option>{DIAS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select>
+                <label className="etiqueta col-span-full">Día
+                  <select name="dia" defaultValue="" required className="campo"><option value="" disabled>Elegí el día</option>{DIAS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select>
+                </label>
                 <label className="etiqueta">Desde<CampoHora name="hora" required /></label>
-                <label className="etiqueta col-span-2">Hasta (vacío = 1 hora)<CampoHora name="hasta" /></label>
-                <label className="col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" name="quincenal" className="size-5 accent-petroleo" /> Cada 15 días</label>
-                <label className="etiqueta col-span-2 hidden group-has-[input[name=quincenal]:checked]:flex">Primera clase<input type="date" name="desde" className="campo" /></label>
-                <button className="btn-secundario col-span-2">＋ Agregar horario</button>
+                <label className="etiqueta">Hasta <span className="text-xs font-normal">(vacío = 1 h)</span><CampoHora name="hasta" /></label>
+                <label className="col-span-full flex items-center gap-2 text-sm"><input type="checkbox" name="quincenal" className="size-5 accent-petroleo" /> Cada 15 días</label>
+                <label className="etiqueta col-span-full hidden group-has-[input[name=quincenal]:checked]:flex">Primera clase<input type="date" name="desde" className="campo" /></label>
+                <button className="btn-secundario col-span-full">＋ Agregar horario</button>
               </FormAccion>
             </section>
             <section className="tarjeta flex flex-col gap-3">
@@ -117,14 +119,16 @@ export default async function Ficha({ params }: PageProps<"/panel/alumnos/[id]">
                   <button className="text-sm underline">Reactivar</button>
                 </form>
               ))}
-              <FormAccion action={pausarAlumno} className="grid grid-cols-2 gap-2">
+              <FormAccion action={pausarAlumno} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] items-end gap-2">
                 <input type="hidden" name="id" value={a.id} />
-                <select name="motivo" aria-label="Motivo" className="campo col-span-2">
-                  <option>Descanso</option><option>Vacaciones</option><option>No viene este mes</option><option>Otro</option>
-                </select>
-                <label className="etiqueta">Desde<input type="date" name="desde" required defaultValue={hoyAR()} className="campo" /></label>
-                <label className="etiqueta">Hasta (opcional)<input type="date" name="hasta" className="campo" /></label>
-                <button className="btn-secundario col-span-2">Marcar inactivo</button>
+                <label className="etiqueta col-span-full">Motivo
+                  <select name="motivo" className="campo">
+                    <option>Descanso</option><option>Vacaciones</option><option>No viene este mes</option><option>Otro</option>
+                  </select>
+                </label>
+                <label className="etiqueta">Desde<input type="date" name="desde" required defaultValue={hoyAR()} className="campo min-w-0" /></label>
+                <label className="etiqueta">Hasta <span className="text-xs font-normal">(opcional)</span><input type="date" name="hasta" className="campo min-w-0" /></label>
+                <button className="btn-secundario col-span-full">Marcar inactivo</button>
               </FormAccion>
             </section>
           </div>
@@ -164,26 +168,6 @@ export default async function Ficha({ params }: PageProps<"/panel/alumnos/[id]">
             <label className="flex items-center gap-2"><input type="checkbox" name="acepta_whatsapp" defaultChecked={a.acepta_whatsapp} className="size-5 accent-petroleo" /> Acepta recordatorios por WhatsApp</label>
             <button className="btn-primario sm:col-span-2">Guardar</button>
           </FormAccion>
-          <section className="tarjeta flex flex-col gap-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="titulo text-2xl">Datos del alumno</h2>
-              <span className="text-sm">{cantidadCompletos(a.datos ?? {})} de {CAMPOS.length} completos{a.datos_actualizados_at ? ` · actualizado el ${new Date(a.datos_actualizados_at).toLocaleDateString("es-AR")}` : ""}</span>
-            </div>
-            {cantidadCompletos(a.datos ?? {}) === 0 && <p className="text-sm">Todavía no completó sus datos. {a.user_id ? "Los puede completar en «Mis datos» de su app." : "Como no usa la app, completalos vos acá abajo."}</p>}
-            {SECCIONES.map((s) => {
-              const llenos = s.campos.filter((c) => mostrarValor(c, a.datos?.[c.clave]));
-              return llenos.length ? (
-                <div key={s.titulo} className="flex flex-col gap-1">
-                  <h3 className="text-xs font-bold uppercase tracking-wide text-petroleo">{s.titulo}</h3>
-                  {llenos.map((c) => <p key={c.clave} className="text-sm"><span className="text-ciruela/70">{c.pregunta}</span> <strong>{mostrarValor(c, a.datos[c.clave])}</strong></p>)}
-                </div>
-              ) : null;
-            })}
-            <details className="rounded-2xl bg-crema p-3">
-              <summary className="cursor-pointer font-bold text-petroleo">Completar o corregir sus datos</summary>
-              <div className="mt-3"><FormDatos datos={a.datos ?? {}} accion={guardarDatosAlumno} alumnoId={a.id} textoBoton="Guardar datos" /></div>
-            </details>
-          </section>
         </div>
         <div className="flex flex-[1_1_280px] flex-col gap-6">
           <Recordatorios items={recordatorios ?? []} alumnoFijo={a.id} />
@@ -216,6 +200,38 @@ export default async function Ficha({ params }: PageProps<"/panel/alumnos/[id]">
           </section>
         </div>
       </div>
+      <section className="tarjeta flex flex-col gap-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-serif text-xl sm:text-2xl">Datos del alumno</h2>
+          <span className="text-sm">{cantidadCompletos(a.datos ?? {})} de {CAMPOS.length} completos{a.datos_actualizados_at ? ` · actualizado el ${new Date(a.datos_actualizados_at).toLocaleDateString("es-AR")}` : ""}</span>
+        </div>
+        {cantidadCompletos(a.datos ?? {}) === 0 && <p className="text-sm">Todavía no completó sus datos. {a.user_id ? "Los puede completar en «Mis datos» de su app." : "Como no usa la app, completalos vos acá abajo."}</p>}
+        {/* Cajitas en columnas tipo "muro": cada una ocupa solo su alto, sin huecos */}
+        <div style={{ columnWidth: "17rem", columnGap: "0.75rem" }}>
+          {SECCIONES.map((s) => {
+            const llenos = s.campos.filter((c) => mostrarValor(c, a.datos?.[c.clave]));
+            return llenos.length ? (
+              <details key={s.titulo} open style={{ breakInside: "avoid", marginBottom: "0.75rem" }} className="group/sec inline-block w-full rounded-xl bg-crema px-3 py-2.5">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wide text-petroleo [&::-webkit-details-marker]:hidden">
+                  {s.titulo}<svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 shrink-0 transition-transform group-open/sec:rotate-180"><path d="M5 7.5l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                </summary>
+                <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
+                  {llenos.map((c) => (
+                    <div key={c.clave} className={`min-w-0 ${c.tipo === "largo" || c.tipo === "franjas" ? "col-span-2" : ""}`}>
+                      <dt className="text-[11px] leading-tight text-ciruela/60">{c.corto ?? c.pregunta}</dt>
+                      <dd className="break-words text-[13px] font-bold leading-snug">{mostrarValor(c, a.datos[c.clave])}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </details>
+            ) : null;
+          })}
+        </div>
+        <details className="rounded-2xl border border-arena p-3">
+          <summary className="cursor-pointer font-bold text-petroleo">Completar o corregir sus datos</summary>
+          <div className="mt-3"><FormDatos datos={a.datos ?? {}} accion={guardarDatosAlumno} alumnoId={a.id} textoBoton="Guardar datos" compacto /></div>
+        </details>
+      </section>
     </>
   );
 }

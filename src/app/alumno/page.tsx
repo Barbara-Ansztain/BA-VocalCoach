@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import Link from "next/link";
 import { requireAlumno } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { avisoATiempo, haceHoras, fechaHora, formatoPesos, NOMBRE_PLAN, recargoCuota, textoDuracion } from "@/lib/reglas";
+import { avisoATiempo, haceHoras, fechaHora, formatoPesos, NOMBRE_PLAN, recargoCuota, textoDuracion, estadoCuota } from "@/lib/reglas";
 import { cancelar, pasarAVirtual } from "@/app/actions/alumno";
 import { getConfig } from "@/lib/config";
 import { cantidadCompletos } from "@/lib/datos-alumno";
@@ -22,9 +22,23 @@ export default async function InicioAlumno({ searchParams }: PageProps<"/alumno"
   const deuda = (pendientes ?? []).filter((p) => p.status === "pendiente")
     .reduce((t, p) => t + p.amount + (p.kind === "mensual" && p.period && p.aplica_recargo !== false ? recargoCuota(p.amount, p.period, cfg) : 0), 0);
 
+  // Cuota del mes impaga que ya está en período de alerta (o vencida)
+  const cuotaAlerta = (pendientes ?? []).filter((p) => p.status === "pendiente" && p.kind === "mensual")
+    .map((p) => ({ p, estado: estadoCuota(p.period, cfg) })).find((x) => x.estado !== "normal");
   return (
     <>
       <h1 className="font-serif font-normal text-3xl leading-tight sm:text-4xl lg:text-5xl">Hola, {alumno.full_name.split(" ")[0]}</h1>
+      {cuotaAlerta && (
+        <Link href="/alumno/pagos" className={`flex items-center justify-between gap-3 rounded-2xl p-4 ${cuotaAlerta.estado === "vencida" ? "bg-[#FBE3C8]" : "bg-menta"}`}>
+          <span>
+            <strong className="block">{cuotaAlerta.estado === "vencida" ? "Tu cuota está vencida" : `Tu cuota vence el día ${cfg.diaVencimiento}`}</strong>
+            <span className="text-sm">{cuotaAlerta.estado === "vencida"
+              ? `Ahora es ${formatoPesos(cuotaAlerta.p.amount + (cuotaAlerta.p.aplica_recargo !== false ? recargoCuota(cuotaAlerta.p.amount, cuotaAlerta.p.period!, cfg) : 0))} (incluye el ${cfg.recargoPct}% de recargo). Tocá para pagar.`
+              : `Pagala hasta el ${cfg.diaVencimiento} y evitás el ${cfg.recargoPct}% de recargo. Tocá para pagar.`}</span>
+          </span>
+          <span aria-hidden="true" className="text-xl">›</span>
+        </Link>
+      )}
       {cantidadCompletos(alumno.datos ?? {}) === 0 && (
         <Link href="/alumno/datos" className="flex items-center justify-between gap-3 rounded-2xl bg-lila-suave p-4">
           <span><strong className="block">Completá tus datos</strong><span className="text-sm">Contacto de emergencia, cuándo podés recuperar clases y más. Solo los ve Barbi.</span></span>
