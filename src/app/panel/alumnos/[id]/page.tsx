@@ -12,6 +12,7 @@ import { conceptoPago, fechaHora, formatoPesos, horarioFijo, hoyAR, msAhora, NOM
 
 const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 import { FormAccion } from "@/components/FormAccion";
+import { Modal } from "@/components/Modal";
 import { Estado } from "@/components/Estado";
 import { Recordatorios } from "@/components/Recordatorios";
 import { estadoAlumno, PuntoEstado } from "@/components/PuntoEstado";
@@ -63,24 +64,26 @@ export default async function Ficha({ params }: PageProps<"/panel/alumnos/[id]">
         </div>
         <BotonWhatsApp telefono={a.phone} nombre={a.full_name} acepta={a.acepta_whatsapp} datos={datosWpp} mensajes={mensajesWpp} />
       </header>
-      <section className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-5">
+      {/* Resumen: tarjetitas chicas, todas de la misma altura y sin formularios adentro */}
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <div className="tarjeta p-4"><p className="text-[13px]">Plan</p><p className="mt-1 font-bold">{NOMBRE_PLAN[a.plan as Plan]}</p></div>
-        <div className="tarjeta p-4"><p className="text-[13px]">Horario fijo</p><p className="mt-1 font-bold">{horarioFijo(a.student_slots)} · {a.modality}</p></div>
+        <div className="tarjeta p-4"><p className="text-[13px]">Horario fijo</p><p className="mt-1 font-bold first-letter:uppercase">{horarioFijo(a.student_slots)} · {a.modality}</p></div>
         <div className={`rounded-2xl p-4 ${debe ? "bg-lila-suave" : "bg-white"}`}><p className="text-[13px]">Pagos pendientes</p><p className="mt-1 font-bold">{debe}</p></div>
         <div className={`rounded-2xl p-4 ${reprogMes >= 3 ? "bg-lila-suave" : "bg-white"}`}><p className="text-[13px]">Cancelaciones del mes</p><p className="mt-1 font-bold">{reprogMes}</p></div>
-        <div className="rounded-2xl bg-menta p-4"><p className="text-[13px]">Cuenta</p><p className="mt-1 font-bold">{a.tyc_accepted_at ? `Activa · TyC aceptados el ${new Date(a.tyc_accepted_at).toLocaleDateString("es-AR")}` : a.acceso_token ? `Acceso enviado${a.acceso_vence && Date.parse(a.acceso_vence) < msAhora() ? " (venció)" : ""}, falta que entre` : a.user_id ? "Invitado, falta que entre" : "Sin acceso a la app"}</p>
+        <div className="col-span-2 flex flex-col gap-2 rounded-2xl bg-menta p-4 sm:col-span-1">
+          <p className="text-[13px]">Cuenta</p>
+          <p className="font-bold leading-snug">{a.tyc_accepted_at ? `Activa desde el ${new Date(a.tyc_accepted_at).toLocaleDateString("es-AR")}` : a.acceso_token ? `Acceso enviado${a.acceso_vence && Date.parse(a.acceso_vence) < msAhora() ? " (venció)" : ""}` : a.user_id ? "Invitado, falta que entre" : "Sin acceso a la app"}</p>
           {a.role === "alumno" && (
-            <details className="mt-2" open={!a.user_id && !a.acceso_token}>
-              <summary className="cursor-pointer text-sm font-bold text-petroleo underline">
-                {a.tyc_accepted_at ? "Mandarle un link para cambiar la contraseña" : a.acceso_token || a.user_id ? "Volver a mandarle el acceso" : "Dar acceso a la app"}
-              </summary>
-              <FormAccion action={invitarAlumno} className="mt-2 flex flex-col gap-2">
+            <Modal titulo={a.tyc_accepted_at ? "Link para cambiar la contraseña" : "Dar acceso a la app"} subtitulo={a.full_name}
+              boton={a.tyc_accepted_at ? "Mandar link de contraseña" : a.acceso_token || a.user_id ? "Volver a mandar acceso" : "Dar acceso a la app"}
+              botonClassName={`mt-auto w-full rounded-xl px-3 py-2 text-sm font-bold ${a.tyc_accepted_at ? "text-petroleo underline" : "bg-petroleo text-white hover:brightness-110"}`}>
+              <FormAccion action={invitarAlumno} className="flex flex-col gap-3">
                 <input type="hidden" name="id" value={a.id} />
-                <label className="etiqueta text-sm">Su mail<input name="email" type="email" defaultValue={a.email ?? ""} required className="campo" /></label>
-                <button className="btn-primario px-4 py-2 text-sm">{a.tyc_accepted_at ? "Mandar link" : "Mandar acceso"}</button>
-                <p className="text-xs">Le llega un mail con un botón para entrar y crear su contraseña. El link dura 7 días.</p>
+                <label className="etiqueta">Su mail<input name="email" type="email" defaultValue={a.email ?? ""} required className="campo" placeholder="nombre@mail.com" /></label>
+                <p className="text-sm text-ciruela/75">Le llega un mail con un botón para entrar y crear su contraseña. El link dura 7 días. Después también te aparece para mandárselo por WhatsApp.</p>
+                <button className="btn-primario">{a.tyc_accepted_at ? "Mandar link" : "Mandar acceso"}</button>
               </FormAccion>
-            </details>
+            </Modal>
           )}
         </div>
       </section>

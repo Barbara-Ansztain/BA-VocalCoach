@@ -6,14 +6,14 @@ import { TycTexto } from "@/components/Tyc";
 import type { SeccionTyc } from "@/lib/tyc";
 import { CampoContrasena } from "@/components/CampoContrasena";
 
-export function FormBienvenida({ nombre, tyc }: { nombre: string; tyc: SeccionTyc[] }) {
+export function FormBienvenida({ nombre, tyc, conGoogle = false }: { nombre: string; tyc: SeccionTyc[]; conGoogle?: boolean }) {
   const [estado, accion, pendiente] = useActionState<EstadoForm, FormData>(completarBienvenida, {});
   const [leido, setLeido] = useState(false);
   return (
     <form action={accion} className="flex flex-col gap-4">
       <div className="tarjeta grid gap-4 sm:grid-cols-2">
         <label className="etiqueta">Nombre y apellido<input name="nombre" defaultValue={nombre} required className="campo" /></label>
-        <label className="etiqueta">Contraseña<CampoContrasena autoComplete="new-password" minLength={8} /></label>
+        <label className="etiqueta">{conGoogle ? <span>Contraseña <span className="text-xs font-normal">(opcional: ya entrás con Google)</span></span> : "Contraseña"}<CampoContrasena autoComplete="new-password" minLength={8} required={!conGoogle} /></label>
       </div>
       <h2 className="font-serif text-xl sm:text-2xl">Términos y condiciones</h2>
       <TycTexto secciones={tyc} onLeido={() => setLeido(true)} />

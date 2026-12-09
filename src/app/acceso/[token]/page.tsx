@@ -4,6 +4,8 @@ import { Logo } from "@/components/Logo";
 import { createAdminClient } from "@/lib/supabase/server";
 import { entrarConAcceso } from "@/app/actions/acceso";
 import { msAhora } from "@/lib/reglas";
+import { BotonEnviar } from "@/components/BotonEnviar";
+import { getPerfil } from "@/lib/auth";
 
 async function Contenido({ params, searchParams }: PageProps<"/acceso/[token]">) {
   const [{ token }, sp] = await Promise.all([params, searchParams]);
@@ -21,20 +23,30 @@ async function Contenido({ params, searchParams }: PageProps<"/acceso/[token]">)
           <p>Tocá el botón para entrar a la app de clases. Después vas a crear tu contraseña.</p>
           <form action={entrarConAcceso}>
             <input type="hidden" name="token" value={token} />
-            <button className="btn-primario w-full sm:w-auto">Entrar a la app</button>
+            <BotonEnviar className="btn-primario w-full sm:w-auto" cargando="Entrando…">Entrar a la app</BotonEnviar>
           </form>
         </>
       ) : sp.error === "fallo" ? (
         <>
           <h1 className="font-serif text-3xl font-normal leading-tight">Algo falló</h1>
           <p>No pudimos abrir tu cuenta. Probá de nuevo en un rato o avisale a Barbi.</p>
-          {vigente && <form action={entrarConAcceso}><input type="hidden" name="token" value={token} /><button className="btn-primario">Probar de nuevo</button></form>}
+          {vigente && <form action={entrarConAcceso}><input type="hidden" name="token" value={token} /><BotonEnviar cargando="Entrando…">Probar de nuevo</BotonEnviar></form>}
         </>
       ) : (
         <>
-          <h1 className="font-serif text-3xl font-normal leading-tight">Este link ya no sirve</h1>
-          <p>Se venció o ya se usó. Pedile a Barbi que te mande uno nuevo. Si ya creaste tu contraseña, entrá directamente.</p>
-          <Link href="/ingresar" className="btn-primario self-start">Ingresar</Link>
+          {(await getPerfil()) ? (
+            <>
+              <h1 className="font-serif text-3xl font-normal leading-tight">¡Ya entraste!</h1>
+              <p>Este link ya se usó, pero tu sesión está abierta en este dispositivo.</p>
+              <Link href="/app" className="btn-primario self-start">Ir a la app</Link>
+            </>
+          ) : (
+            <>
+              <h1 className="font-serif text-3xl font-normal leading-tight">Este link ya no sirve</h1>
+              <p>Se venció o ya se usó. Si ya creaste tu contraseña, entrá directamente. Si no, pedile a Barbi que te mande uno nuevo.</p>
+              <Link href="/ingresar" className="btn-primario self-start">Ingresar</Link>
+            </>
+          )}
         </>
       )}
     </div>
