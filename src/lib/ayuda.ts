@@ -176,7 +176,7 @@ export const AYUDA: Ayuda[] = [
       "Entrá a «Alumnos» y tocá al alumno para abrir su ficha.",
       "En el recuadro «Cuenta» tocá «Dar acceso a la app», revisá su mail y tocá «Mandar acceso». Le llega un mail con un botón para entrar y crear su contraseña.",
       "Además te aparece «Mandar por WhatsApp» para mandarle el mismo link por chat (por si el mail no le llega).",
-      "El link dura 7 días y sirve una vez. Si se le venció, tocá «Volver a mandarle el acceso». Si se olvidó la contraseña, «Mandarle un link para cambiar la contraseña».",
+      "El link sirve 7 días, todas las veces que lo abra, hasta que termine de crear su cuenta. Si se le venció, tocá «Volver a mandarle el acceso». Si se olvidó la contraseña, «Mandarle un link para cambiar la contraseña».",
       "Al cargar un alumno nuevo también podés marcar «Darle acceso a la app ahora». Y si vino por el formulario de la página, tocá «Dar acceso» en «Consultas».",
     ],
     ir: { href: "/panel/alumnos", texto: "Ir a Alumnos" },

@@ -6,7 +6,7 @@ const DIAS = 7;
 /**
  * Prepara el link para que un alumno entre a la app (y cree su contraseña) y se lo manda por mail.
  * Antes de llamarla, verificá que el alumno sea de la profe que lo pide.
- * El link es propio de la app: dura 7 días, se usa una sola vez, y como pide tocar un botón,
+ * El link es propio de la app: sirve 7 días hasta que el alumno termina de crear su cuenta, y como pide tocar un botón,
  * los antivirus del mail que abren los links no lo gastan.
  */
 export async function prepararAcceso(alumnoId: string) {

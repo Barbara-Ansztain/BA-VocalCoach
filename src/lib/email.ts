@@ -52,7 +52,7 @@ export async function mailAcceso(p: { to: string; nombre: string; link: string }
     <p>Ya tenés tu lugar en la app de clases: ahí ves tus clases, reservás, reprogramás y pagás.</p>
     <p>Tocá el botón para entrar y crear tu contraseña:</p>
     <p style="margin:24px 0"><a href="${p.link}" style="background:#286B68;color:#fff;text-decoration:none;padding:14px 22px;border-radius:12px;font-weight:bold;display:inline-block">Entrar a la app</a></p>
-    <p style="font-size:13px;color:#7A5A96">El link dura 7 días y sirve una sola vez. Si se vence, pedile uno nuevo a Barbi.</p>`));
+    <p style="font-size:13px;color:#7A5A96">El link sirve durante 7 días, hasta que termines de crear tu cuenta. Si se vence, pedile uno nuevo a Barbi.</p>`));
 }
 
 /** Aviso de agenda al reservar o reprogramar. Si es online lleva el link de Zoom. */

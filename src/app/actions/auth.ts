@@ -57,6 +57,7 @@ export async function completarBienvenida(_: EstadoForm, form: FormData): Promis
   const { createAdminClient } = await import("@/lib/supabase/server");
   await createAdminClient().from("profiles").update({
     tyc_accepted_at: new Date().toISOString(), ...(nombre ? { full_name: nombre } : {}),
+    acceso_token: null, acceso_vence: null, // ya creó su cuenta: el link de acceso deja de servir
   }).eq("user_id", data.user.id);
   redirect("/alumno");
 }

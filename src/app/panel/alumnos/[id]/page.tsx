@@ -80,7 +80,7 @@ export default async function Ficha({ params }: PageProps<"/panel/alumnos/[id]">
               <FormAccion action={invitarAlumno} className="flex flex-col gap-3">
                 <input type="hidden" name="id" value={a.id} />
                 <label className="etiqueta">Su mail<input name="email" type="email" defaultValue={a.email ?? ""} required className="campo" placeholder="nombre@mail.com" /></label>
-                <p className="text-sm text-ciruela/75">Le llega un mail con un botón para entrar y crear su contraseña. El link dura 7 días. Después también te aparece para mandárselo por WhatsApp.</p>
+                <p className="text-sm text-ciruela/75">Le llega un mail con un botón para entrar y crear su contraseña. El link sirve 7 días, hasta que termine de crear su cuenta. Después también te aparece para mandárselo por WhatsApp.</p>
                 <button className="btn-primario">{a.tyc_accepted_at ? "Mandar link" : "Mandar acceso"}</button>
               </FormAccion>
             </Modal>

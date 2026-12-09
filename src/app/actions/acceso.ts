@@ -34,6 +34,6 @@ export async function entrarConAcceso(form: FormData) {
   const { error: e2 } = await (await createClient()).auth.verifyOtp({ token_hash: hash, type: "magiclink" });
   if (e2) { console.error("[acceso]", e2); return volver("fallo"); }
 
-  await admin.from("profiles").update({ acceso_token: null, acceso_vence: null }).eq("id", a.id);
+  // El link sigue sirviendo (hasta 7 días) hasta que termine de crear su cuenta en la bienvenida
   redirect("/bienvenida");
 }
